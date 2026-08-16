@@ -1,0 +1,4 @@
+encryptionsalt: v1:01xxvtgFYDQ=:v1:sq4pcjdxeC0HimNR:QPZazdkW4RO9OdgwmdLeTs5SXEVxXA==
+config:
+  aws:region: us-east-1
+  infra:vpcCidr: 10.1.0.0/16

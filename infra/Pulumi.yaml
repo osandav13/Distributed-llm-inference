@@ -1,0 +1,7 @@
+name: infra
+description: distributed llm serving infra
+runtime: go
+config:
+  pulumi:tags:
+    value:
+      pulumi:template: aws-go
