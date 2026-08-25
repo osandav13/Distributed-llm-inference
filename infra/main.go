@@ -10,6 +10,7 @@ func main() {
 	pulumi.Run(func(ctx *pulumi.Context) error {
 		cfg := config.New(ctx, "")
 		vpcCidr := cfg.Require("vpcCidr")
+		subnetCidr := cfg.Require("subnetCidr")
 
 		vpc, err := ec2.NewVpc(ctx, "main-vpc", &ec2.VpcArgs{
 			CidrBlock:          pulumi.String(vpcCidr),
@@ -25,8 +26,22 @@ func main() {
 			return err
 		}
 
+		subnet, err := ec2.NewSubnet(ctx, "main-subnet", &ec2.SubnetArgs{
+			VpcId:     vpc.ID(),
+			CidrBlock: pulumi.String(subnetCidr),
+			Tags: pulumi.StringMap{
+				"Name":        pulumi.String("main-subnet"),
+				"Environment": pulumi.String(ctx.Stack()),
+				"ManagedBy":   pulumi.String("pulumi"),
+			},
+		})
+		if err != nil {
+			return err
+		}
+
 		ctx.Export("vpcId", vpc.ID())
 		ctx.Export("vpcCidr", vpc.CidrBlock)
+		ctx.Export("subnetId", subnet.ID())
 
 		return nil
 	})
