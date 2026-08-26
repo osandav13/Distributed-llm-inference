@@ -10,7 +10,9 @@ func main() {
 	pulumi.Run(func(ctx *pulumi.Context) error {
 		cfg := config.New(ctx, "")
 		vpcCidr := cfg.Require("vpcCidr")
-		subnetCidr := cfg.Require("subnetCidr")
+		subnetCidrOne := cfg.Require("subnetCidr1")
+		subnetCidrTwo := cfg.Require("subnetCidr2")
+		//eksVersion := cfg.Require("eksVersion")
 
 		vpc, err := ec2.NewVpc(ctx, "main-vpc", &ec2.VpcArgs{
 			CidrBlock:          pulumi.String(vpcCidr),
@@ -26,9 +28,9 @@ func main() {
 			return err
 		}
 
-		subnet, err := ec2.NewSubnet(ctx, "main-subnet", &ec2.SubnetArgs{
+		subnetOne, err := ec2.NewSubnet(ctx, "main-subnet", &ec2.SubnetArgs{
 			VpcId:     vpc.ID(),
-			CidrBlock: pulumi.String(subnetCidr),
+			CidrBlock: pulumi.String(subnetCidrOne),
 			Tags: pulumi.StringMap{
 				"Name":        pulumi.String("main-subnet"),
 				"Environment": pulumi.String(ctx.Stack()),
@@ -38,10 +40,24 @@ func main() {
 		if err != nil {
 			return err
 		}
+		subnetTwo, err := ec2.NewSubnet(ctx, "secondary-subnet", &ec2.SubnetArgs{
+			VpcId:     vpc.ID(),
+			CidrBlock: pulumi.String(subnetCidrTwo),
+			Tags: pulumi.StringMap{
+				"Name":        pulumi.String("secondary-subnet"),
+				"Environment": pulumi.String(ctx.Stack()),
+				"ManagedBy":   pulumi.String("pulumi"),
+			},
+		})
+
+		if err != nil {
+			return err
+		}
 
 		ctx.Export("vpcId", vpc.ID())
 		ctx.Export("vpcCidr", vpc.CidrBlock)
-		ctx.Export("subnetId", subnet.ID())
+		ctx.Export("subnetOneId", subnetOne.ID())
+		ctx.Export("subnetTwoId", subnetTwo.ID())
 
 		return nil
 	})
