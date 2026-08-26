@@ -1,7 +1,11 @@
 package main
 
 import (
+	"encoding/json"
+
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/ec2"
+	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/eks"
+	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/iam"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi/config"
 )
@@ -12,8 +16,9 @@ func main() {
 		vpcCidr := cfg.Require("vpcCidr")
 		subnetCidrOne := cfg.Require("subnetCidr1")
 		subnetCidrTwo := cfg.Require("subnetCidr2")
-		//eksVersion := cfg.Require("eksVersion")
+		eksVersion := cfg.Require("eksVersion")
 
+		//networking
 		vpc, err := ec2.NewVpc(ctx, "main-vpc", &ec2.VpcArgs{
 			CidrBlock:          pulumi.String(vpcCidr),
 			EnableDnsSupport:   pulumi.Bool(true),
@@ -53,11 +58,72 @@ func main() {
 		if err != nil {
 			return err
 		}
+		// eks iam
+
+		clusterIAMPolicyJSON, err := json.Marshal(map[string]interface{}{
+			"Version": "2012-10-17",
+			"Statement": []map[string]interface{}{
+				map[string]interface{}{
+					"Action": []string{
+						"sts:AssumeRole",
+						"sts:TagSession",
+					},
+					"Effect": "Allow",
+					"Principal": map[string]string{
+						"Service": "eks.amazonaws.com",
+					},
+				},
+			},
+		})
+
+		clusterIAMRole, err := iam.NewRole(ctx, "main-cluster-role", &iam.RoleArgs{
+			Name:             pulumi.String("eks-cluster-role"),
+			AssumeRolePolicy: pulumi.String(string(clusterIAMPolicyJSON)),
+		})
+		if err != nil {
+			return err
+		}
+
+		clusterPolicyAttachment, err := iam.NewRolePolicyAttachment(ctx, "cluster_AmazonEKSClusterPolicy", &iam.RolePolicyAttachmentArgs{
+			PolicyArn: pulumi.String("arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"),
+			Role:      clusterIAMRole.Name,
+		})
+		if err != nil {
+			return err
+		}
+
+		// eks cluster
+
+		eksCluster, err := eks.NewCluster(ctx, "main-cluster", &eks.ClusterArgs{
+			RoleArn: clusterIAMRole.Arn,
+			Version: pulumi.String(eksVersion),
+			AccessConfig: eks.ClusterAccessConfigArgs{
+				AuthenticationMode: pulumi.String("API"),
+			},
+			VpcConfig: &eks.ClusterVpcConfigArgs{
+				VpcId: vpc.ID(),
+				SubnetIds: pulumi.StringArray{
+					subnetOne.ID(),
+					subnetTwo.ID(),
+				},
+			},
+			Tags: pulumi.StringMap{
+				"Name":        pulumi.String("main-cluster"),
+				"Environment": pulumi.String(ctx.Stack()),
+				"ManagedBy":   pulumi.String("pulumi"),
+			},
+		}, pulumi.DependsOn([]pulumi.Resource{
+			clusterPolicyAttachment,
+		}))
+		if err != nil {
+			return err
+		}
 
 		ctx.Export("vpcId", vpc.ID())
 		ctx.Export("vpcCidr", vpc.CidrBlock)
 		ctx.Export("subnetOneId", subnetOne.ID())
 		ctx.Export("subnetTwoId", subnetTwo.ID())
+		ctx.Export("eksClusterId", eksCluster.ID())
 
 		return nil
 	})

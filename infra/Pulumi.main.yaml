@@ -3,4 +3,5 @@ config:
   aws:region: us-east-1
   infra:vpcCidr: 10.1.0.0/16
   infra:subnetCidr1: 10.1.1.0/24
-  infra:subnetCidr2: 10.1.2.0/24 
+  infra:subnetCidr2: 10.1.2.0/24
+  infra:eksVersion: "1.35" 
