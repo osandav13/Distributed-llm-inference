@@ -166,13 +166,47 @@ func main() {
 		if err != nil {
 			return err
 		}
+		// eks node group
+
+		eksNodeGroup, err := eks.NewNodeGroup(ctx, "main-node-group", &eks.NodeGroupArgs{
+			ClusterName:   eksCluster.Name,
+			NodeGroupName: pulumi.String("main-node-group"),
+			NodeRoleArn:   nodeRole.Arn,
+			SubnetIds: pulumi.StringArray{
+				subnetOne.ID(),
+				subnetTwo.ID(),
+			},
+			InstanceTypes: pulumi.StringArray{
+				pulumi.String("t3.medium"), //m7a.large, m6i.large, m7g.large
+			},
+			ScalingConfig: &eks.NodeGroupScalingConfigArgs{
+				DesiredSize: pulumi.Int(1),
+				MaxSize:     pulumi.Int(2),
+				MinSize:     pulumi.Int(1),
+			},
+			UpdateConfig: &eks.NodeGroupUpdateConfigArgs{
+				MaxUnavailable: pulumi.Int(1),
+			},
+			Tags: pulumi.StringMap{
+				"Name":        pulumi.String("main-node-group"),
+				"Environment": pulumi.String(ctx.Stack()),
+				"ManagedBy":   pulumi.String("pulumi"),
+			},
+		}, pulumi.DependsOn([]pulumi.Resource{
+			workerNodePolicyAttachment,
+			cnIPolicyAttachment,
+			containerRegistryReadOnlyPolicyAttachment,
+		}))
+		if err != nil {
+			return err
+		}
 
 		ctx.Export("vpcId", vpc.ID())
 		ctx.Export("vpcCidr", vpc.CidrBlock)
 		ctx.Export("subnetOneId", subnetOne.ID())
 		ctx.Export("subnetTwoId", subnetTwo.ID())
 		ctx.Export("eksClusterId", eksCluster.ID())
-
+		ctx.Export("eksNodeGroupId", eksNodeGroup.ID())
 		return nil
 	})
 }
