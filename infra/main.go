@@ -96,6 +96,51 @@ func main() {
 			return err
 		}
 
+		nodeIAMPolicyJSON, err := json.Marshal(map[string]interface{}{
+			"Statement": []map[string]interface{}{
+				map[string]interface{}{
+					"Action": "sts:AssumeRole",
+					"Effect": "Allow",
+					"Principal": map[string]string{
+						"Service": "ec2.amazonaws.com",
+					},
+				},
+			},
+			"Version": "2012-10-17",
+		})
+		if err != nil {
+			return err
+		}
+		nodeRole, err := iam.NewRole(ctx, "main-node-role", &iam.RoleArgs{
+			Name:             pulumi.String("eks-node-role"),
+			AssumeRolePolicy: pulumi.String(string(nodeIAMPolicyJSON)),
+		})
+		if err != nil {
+			return err
+		}
+
+		workerNodePolicyAttachment, err := iam.NewRolePolicyAttachment(ctx, "example-AmazonEKSWorkerNodePolicy", &iam.RolePolicyAttachmentArgs{
+			PolicyArn: pulumi.String("arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy"),
+			Role:      nodeRole.Name,
+		})
+		if err != nil {
+			return err
+		}
+		cnIPolicyAttachment, err := iam.NewRolePolicyAttachment(ctx, "example-AmazonEKS_CNI_Policy", &iam.RolePolicyAttachmentArgs{
+			PolicyArn: pulumi.String("arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"),
+			Role:      nodeRole.Name,
+		})
+		if err != nil {
+			return err
+		}
+		containerRegistryReadOnlyPolicyAttachment, err := iam.NewRolePolicyAttachment(ctx, "example-AmazonEC2ContainerRegistryReadOnly", &iam.RolePolicyAttachmentArgs{
+			PolicyArn: pulumi.String("arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"),
+			Role:      nodeRole.Name,
+		})
+		if err != nil {
+			return err
+		}
+
 		// eks cluster
 
 		eksCluster, err := eks.NewCluster(ctx, "main-cluster", &eks.ClusterArgs{
