@@ -13,6 +13,8 @@ import (
 func main() {
 	pulumi.Run(func(ctx *pulumi.Context) error {
 		cfg := config.New(ctx, "")
+		awsCfg := config.New(ctx, "aws")
+		awsRegion := awsCfg.Require("region")
 		vpcCidr := cfg.Require("vpcCidr")
 		subnetCidrOne := cfg.Require("subnetCidr1")
 		subnetCidrTwo := cfg.Require("subnetCidr2")
@@ -34,8 +36,9 @@ func main() {
 		}
 
 		subnetOne, err := ec2.NewSubnet(ctx, "main-subnet", &ec2.SubnetArgs{
-			VpcId:     vpc.ID(),
-			CidrBlock: pulumi.String(subnetCidrOne),
+			VpcId:            vpc.ID(),
+			CidrBlock:        pulumi.String(subnetCidrOne),
+			AvailabilityZone: pulumi.String(awsRegion + "a"),
 			Tags: pulumi.StringMap{
 				"Name":        pulumi.String("main-subnet"),
 				"Environment": pulumi.String(ctx.Stack()),
@@ -46,8 +49,9 @@ func main() {
 			return err
 		}
 		subnetTwo, err := ec2.NewSubnet(ctx, "secondary-subnet", &ec2.SubnetArgs{
-			VpcId:     vpc.ID(),
-			CidrBlock: pulumi.String(subnetCidrTwo),
+			VpcId:            vpc.ID(),
+			CidrBlock:        pulumi.String(subnetCidrTwo),
+			AvailabilityZone: pulumi.String(awsRegion + "b"),
 			Tags: pulumi.StringMap{
 				"Name":        pulumi.String("secondary-subnet"),
 				"Environment": pulumi.String(ctx.Stack()),
