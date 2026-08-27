@@ -101,7 +101,6 @@ func main() {
 				AuthenticationMode: pulumi.String("API"),
 			},
 			VpcConfig: &eks.ClusterVpcConfigArgs{
-				VpcId: vpc.ID(),
 				SubnetIds: pulumi.StringArray{
 					subnetOne.ID(),
 					subnetTwo.ID(),
