@@ -23,6 +23,7 @@ jobs:
   create:
     if: ${{ github.event.inputs.action == 'up' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     permissions:
       id-token: write
       contents: read
@@ -51,6 +52,7 @@ jobs:
   destroy:
     if: ${{ github.event.inputs.action == 'destroy' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     permissions:
       id-token: write
       contents: read
