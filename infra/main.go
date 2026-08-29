@@ -93,9 +93,27 @@ func main() {
 			},
 		})
 
+		_, err = ec2.NewRouteTableAssociation(ctx, "main-route-table-association", &ec2.RouteTableAssociationArgs{
+			RouteTableId: routeTable.ID(),
+			SubnetId:     subnetOne.ID(),
+		}, pulumi.DependsOn([]pulumi.Resource{
+			routeTable,
+			subnetOne,
+		}))
 		if err != nil {
 			return err
 		}
+		_, err = ec2.NewRouteTableAssociation(ctx, "main-route-table-association-two", &ec2.RouteTableAssociationArgs{
+			RouteTableId: routeTable.ID(),
+			SubnetId:     subnetTwo.ID(),
+		}, pulumi.DependsOn([]pulumi.Resource{
+			routeTable,
+			subnetTwo,
+		}))
+		if err != nil {
+			return err
+		}
+
 		// eks iam
 
 		clusterIAMPolicyJSON, err := json.Marshal(map[string]interface{}{
