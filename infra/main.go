@@ -47,6 +47,28 @@ func main() {
 			return err
 		}
 
+		routeTable, err := ec2.NewRouteTable(ctx, "main-route-table", &ec2.RouteTableArgs{
+			VpcId: vpc.ID(),
+			Routes: ec2.RouteTableRouteArray{
+				ec2.RouteTableRouteArgs{
+					CidrBlock: pulumi.String("0.0.0.0/0"),
+					GatewayId: pulumi.String("local"),
+				},
+				ec2.RouteTableRouteArgs{
+					CidrBlock: pulumi.String(vpcCidr),
+					GatewayId: igw.ID(),
+				},
+			},
+			Tags: pulumi.StringMap{
+				"Name":        pulumi.String("main-route-table"),
+				"Environment": pulumi.String(ctx.Stack()),
+				"ManagedBy":   pulumi.String("pulumi"),
+			},
+		})
+		if err != nil {
+			return err
+		}
+
 		subnetOne, err := ec2.NewSubnet(ctx, "main-subnet", &ec2.SubnetArgs{
 			VpcId:            vpc.ID(),
 			CidrBlock:        pulumi.String(subnetCidrOne),
@@ -215,6 +237,7 @@ func main() {
 
 		ctx.Export("vpcId", vpc.ID())
 		ctx.Export("igwId", igw.ID())
+		ctx.Export("routeTableId", routeTable.ID())
 		ctx.Export("vpcCidr", vpc.CidrBlock)
 		ctx.Export("subnetOneId", subnetOne.ID())
 		ctx.Export("subnetTwoId", subnetTwo.ID())
