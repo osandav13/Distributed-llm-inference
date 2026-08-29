@@ -35,6 +35,18 @@ func main() {
 			return err
 		}
 
+		igw, err := ec2.NewInternetGateway(ctx, "main-igw", &ec2.InternetGatewayArgs{
+			VpcId: vpc.ID(),
+			Tags: pulumi.StringMap{
+				"Name":        pulumi.String("main-igw"),
+				"Environment": pulumi.String(ctx.Stack()),
+				"ManagedBy":   pulumi.String("pulumi"),
+			},
+		})
+		if err != nil {
+			return err
+		}
+
 		subnetOne, err := ec2.NewSubnet(ctx, "main-subnet", &ec2.SubnetArgs{
 			VpcId:            vpc.ID(),
 			CidrBlock:        pulumi.String(subnetCidrOne),
@@ -202,6 +214,7 @@ func main() {
 		}
 
 		ctx.Export("vpcId", vpc.ID())
+		ctx.Export("igwId", igw.ID())
 		ctx.Export("vpcCidr", vpc.CidrBlock)
 		ctx.Export("subnetOneId", subnetOne.ID())
 		ctx.Export("subnetTwoId", subnetTwo.ID())
