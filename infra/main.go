@@ -53,10 +53,6 @@ func main() {
 			Routes: ec2.RouteTableRouteArray{
 				ec2.RouteTableRouteArgs{
 					CidrBlock: pulumi.String("0.0.0.0/0"),
-					GatewayId: pulumi.String("local"),
-				},
-				ec2.RouteTableRouteArgs{
-					CidrBlock: pulumi.String(vpcCidr),
 					GatewayId: igw.ID(),
 				},
 			},
