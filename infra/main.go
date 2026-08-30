@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/ec2"
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/eks"
@@ -193,6 +194,48 @@ func main() {
 			return err
 		}
 
+		// node security group
+		nodeSG, err := ec2.NewSecurityGroup(ctx, "node-sg", &ec2.SecurityGroupArgs{
+			VpcId:       vpc.ID(),
+			Description: pulumi.String("Security group for EKS worker nodes"),
+			Tags: pulumi.StringMap{
+				"Name":        pulumi.String("eks-node-sg"),
+				"Environment": pulumi.String(ctx.Stack()),
+				"ManagedBy":   pulumi.String("pulumi"),
+			},
+		})
+		if err != nil {
+			return err
+		}
+
+		// allow nodes to communicate with each other
+		_, err = ec2.NewSecurityGroupRule(ctx, "node-sg-ingress-self", &ec2.SecurityGroupRuleArgs{
+			Type:            pulumi.String("ingress"),
+			FromPort:        pulumi.Int(0),
+			ToPort:          pulumi.Int(0),
+			Protocol:        pulumi.String("all"),
+			Self:            pulumi.Bool(true),
+			SecurityGroupId: nodeSG.ID(),
+			Description:     pulumi.String("Allow all traffic between nodes"),
+		})
+		if err != nil {
+			return err
+		}
+
+		// allow all outbound
+		_, err = ec2.NewSecurityGroupRule(ctx, "node-sg-egress-all", &ec2.SecurityGroupRuleArgs{
+			Type:            pulumi.String("egress"),
+			FromPort:        pulumi.Int(0),
+			ToPort:          pulumi.Int(0),
+			Protocol:        pulumi.String("all"),
+			CidrBlocks:      pulumi.StringArray{pulumi.String("0.0.0.0/0")},
+			SecurityGroupId: nodeSG.ID(),
+			Description:     pulumi.String("Allow all outbound traffic"),
+		})
+		if err != nil {
+			return err
+		}
+
 		// eks cluster
 
 		eksCluster, err := eks.NewCluster(ctx, "main-cluster", &eks.ClusterArgs{
@@ -218,6 +261,28 @@ func main() {
 		if err != nil {
 			return err
 		}
+		// node launch template (attaches custom SG to nodes)
+		nodeLaunchTemplate, err := ec2.NewLaunchTemplate(ctx, "node-launch-template", &ec2.LaunchTemplateArgs{
+			Name: pulumi.String("eks-node-launch-template"),
+			VpcSecurityGroupIds: pulumi.StringArray{
+				nodeSG.ID(),
+				eksCluster.VpcConfig.ClusterSecurityGroupId().Elem(),
+			},
+			TagSpecifications: ec2.LaunchTemplateTagSpecificationArray{
+				&ec2.LaunchTemplateTagSpecificationArgs{
+					ResourceType: pulumi.String("instance"),
+					Tags: pulumi.StringMap{
+						"Name":        pulumi.String("eks-node"),
+						"Environment": pulumi.String(ctx.Stack()),
+						"ManagedBy":   pulumi.String("pulumi"),
+					},
+				},
+			},
+		})
+		if err != nil {
+			return err
+		}
+
 		// eks node group
 
 		eksNodeGroup, err := eks.NewNodeGroup(ctx, "main-node-group", &eks.NodeGroupArgs{
@@ -239,6 +304,10 @@ func main() {
 			UpdateConfig: &eks.NodeGroupUpdateConfigArgs{
 				MaxUnavailable: pulumi.Int(1),
 			},
+			LaunchTemplate: &eks.NodeGroupLaunchTemplateArgs{
+				Id:      nodeLaunchTemplate.ID(),
+				Version: nodeLaunchTemplate.LatestVersion.ApplyT(func(v int) string { return fmt.Sprintf("%d", v) }).(pulumi.StringOutput),
+			},
 			Tags: pulumi.StringMap{
 				"Name":        pulumi.String("main-node-group"),
 				"Environment": pulumi.String(ctx.Stack()),
@@ -253,6 +322,48 @@ func main() {
 			return err
 		}
 
+		// // allow EKS control plane → nodes on kubelet port (required for kubectl logs/exec/port-forward)
+		// _, err = ec2.NewSecurityGroupRule(ctx, "node-sg-ingress-cluster-kubelet", &ec2.SecurityGroupRuleArgs{
+		// 	Type:                  pulumi.String("ingress"),
+		// 	FromPort:              pulumi.Int(10250),
+		// 	ToPort:                pulumi.Int(10250),
+		// 	Protocol:              pulumi.String("tcp"),
+		// 	SecurityGroupId:       nodeSG.ID(),
+		// 	SourceSecurityGroupId: eksCluster.VpcConfig.ClusterSecurityGroupId(),
+		// 	Description:           pulumi.String("Allow EKS control plane to reach kubelet on nodes"),
+		// })
+		// if err != nil {
+		// 	return err
+		// }
+
+		// // allow EKS control plane → nodes on 443 (webhooks / admission controllers)
+		// _, err = ec2.NewSecurityGroupRule(ctx, "node-sg-ingress-cluster-https", &ec2.SecurityGroupRuleArgs{
+		// 	Type:                  pulumi.String("ingress"),
+		// 	FromPort:              pulumi.Int(443),
+		// 	ToPort:                pulumi.Int(443),
+		// 	Protocol:              pulumi.String("tcp"),
+		// 	SecurityGroupId:       nodeSG.ID(),
+		// 	SourceSecurityGroupId: eksCluster.VpcConfig.ClusterSecurityGroupId(),
+		// 	Description:           pulumi.String("Allow EKS control plane to reach nodes on 443"),
+		// })
+		// if err != nil {
+		// 	return err
+		// }
+
+		// // allow EKS control plane → nodes on 10256 (kube-proxy health check)
+		// _, err = ec2.NewSecurityGroupRule(ctx, "node-sg-ingress-cluster-kube-proxy", &ec2.SecurityGroupRuleArgs{
+		// 	Type:                  pulumi.String("ingress"),
+		// 	FromPort:              pulumi.Int(10256),
+		// 	ToPort:                pulumi.Int(10256),
+		// 	Protocol:              pulumi.String("tcp"),
+		// 	SecurityGroupId:       nodeSG.ID(),
+		// 	SourceSecurityGroupId: eksCluster.VpcConfig.ClusterSecurityGroupId(),
+		// 	Description:           pulumi.String("Allow EKS control plane to reach kube-proxy on nodes"),
+		// })
+		// if err != nil {
+		// 	return err
+		// }
+
 		ctx.Export("vpcId", vpc.ID())
 		ctx.Export("igwId", igw.ID())
 		ctx.Export("routeTableId", routeTable.ID())
@@ -261,6 +372,7 @@ func main() {
 		ctx.Export("subnetTwoId", subnetTwo.ID())
 		ctx.Export("eksClusterId", eksCluster.ID())
 		ctx.Export("eksNodeGroupId", eksNodeGroup.ID())
+		ctx.Export("nodeSgId", nodeSG.ID())
 		return nil
 	})
 }
