@@ -67,9 +67,10 @@ func main() {
 		}
 
 		subnetOne, err := ec2.NewSubnet(ctx, "main-subnet", &ec2.SubnetArgs{
-			VpcId:            vpc.ID(),
-			CidrBlock:        pulumi.String(subnetCidrOne),
-			AvailabilityZone: pulumi.String(awsRegion + "a"),
+			VpcId:               vpc.ID(),
+			CidrBlock:           pulumi.String(subnetCidrOne),
+			AvailabilityZone:    pulumi.String(awsRegion + "a"),
+			MapPublicIpOnLaunch: pulumi.Bool(true),
 			Tags: pulumi.StringMap{
 				"Name":        pulumi.String("main-subnet"),
 				"Environment": pulumi.String(ctx.Stack()),
@@ -80,9 +81,10 @@ func main() {
 			return err
 		}
 		subnetTwo, err := ec2.NewSubnet(ctx, "secondary-subnet", &ec2.SubnetArgs{
-			VpcId:            vpc.ID(),
-			CidrBlock:        pulumi.String(subnetCidrTwo),
-			AvailabilityZone: pulumi.String(awsRegion + "b"),
+			VpcId:               vpc.ID(),
+			CidrBlock:           pulumi.String(subnetCidrTwo),
+			AvailabilityZone:    pulumi.String(awsRegion + "b"),
+			MapPublicIpOnLaunch: pulumi.Bool(true),
 			Tags: pulumi.StringMap{
 				"Name":        pulumi.String("secondary-subnet"),
 				"Environment": pulumi.String(ctx.Stack()),
