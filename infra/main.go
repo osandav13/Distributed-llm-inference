@@ -262,6 +262,34 @@ func main() {
 		if err != nil {
 			return err
 		}
+
+		//eks addons - core dns
+		_, err = eks.NewAddon(ctx, "eks-addon-coredns", &eks.AddonArgs{
+			AddonName:   pulumi.String("coredns"),
+			ClusterName: eksCluster.Name,
+		})
+		if err != nil {
+			return err
+		}
+
+		//eks addons - aws ebs csi driver
+		_, err = eks.NewAddon(ctx, "eks-addon-aws-ebs-csi-driver", &eks.AddonArgs{
+			AddonName:   pulumi.String("aws-ebs-csi-driver"),
+			ClusterName: eksCluster.Name,
+		})
+		if err != nil {
+			return err
+		}
+
+		// eks addons - eks pod identity agent
+		_, err = eks.NewAddon(ctx, "eks-addon-pod-identity-agent", &eks.AddonArgs{
+			AddonName:   pulumi.String("eks-pod-identity-agent"),
+			ClusterName: eksCluster.Name,
+		})
+		if err != nil {
+			return err
+		}
+
 		// node launch template (attaches custom SG to nodes)
 		nodeLaunchTemplate, err := ec2.NewLaunchTemplate(ctx, "node-launch-template", &ec2.LaunchTemplateArgs{
 			Name: pulumi.String("eks-node-launch-template"),
