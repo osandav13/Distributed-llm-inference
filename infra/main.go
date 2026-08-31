@@ -20,6 +20,8 @@ func main() {
 		subnetCidrOne := cfg.Require("subnetCidr1")
 		subnetCidrTwo := cfg.Require("subnetCidr2")
 		eksVersion := cfg.Require("eksVersion")
+		adminUserArn := cfg.Get("adminUserArn")
+		readOnlyUserArn := cfg.Get("readOnlyUserArn")
 
 		//networking
 		vpc, err := ec2.NewVpc(ctx, "main-vpc", &ec2.VpcArgs{
@@ -361,6 +363,50 @@ func main() {
 		// if err != nil {
 		// 	return err
 		// }
+
+		// EKS Access Entries for IAM users
+
+		readOnlyAccessEntry, err := eks.NewAccessEntry(ctx, "readonly-access-entry", &eks.AccessEntryArgs{
+			ClusterName:  eksCluster.Name,
+			PrincipalArn: pulumi.String(readOnlyUserArn),
+			Type:         pulumi.String("STANDARD"),
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = eks.NewAccessPolicyAssociation(ctx, "readonly-policy-association", &eks.AccessPolicyAssociationArgs{
+			ClusterName:  eksCluster.Name,
+			PolicyArn:    pulumi.String("arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy"),
+			PrincipalArn: readOnlyAccessEntry.PrincipalArn,
+			AccessScope: &eks.AccessPolicyAssociationAccessScopeArgs{
+				Type: pulumi.String("cluster"),
+			},
+		})
+		if err != nil {
+			return err
+		}
+
+		adminAccessEntry, err := eks.NewAccessEntry(ctx, "admin-access-entry", &eks.AccessEntryArgs{
+			ClusterName:  eksCluster.Name,
+			PrincipalArn: pulumi.String(adminUserArn),
+			Type:         pulumi.String("STANDARD"),
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = eks.NewAccessPolicyAssociation(ctx, "admin-policy-association", &eks.AccessPolicyAssociationArgs{
+			ClusterName:  eksCluster.Name,
+			PolicyArn:    pulumi.String("arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"),
+			PrincipalArn: adminAccessEntry.PrincipalArn,
+			AccessScope: &eks.AccessPolicyAssociationAccessScopeArgs{
+				Type: pulumi.String("cluster"),
+			},
+		})
+		if err != nil {
+			return err
+		}
 
 		ctx.Export("vpcId", vpc.ID())
 		ctx.Export("igwId", igw.ID())
