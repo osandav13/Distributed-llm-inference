@@ -239,8 +239,9 @@ func main() {
 		// eks cluster
 
 		eksCluster, err := eks.NewCluster(ctx, "main-cluster", &eks.ClusterArgs{
-			RoleArn: clusterIAMRole.Arn,
-			Version: pulumi.String(eksVersion),
+			RoleArn:                    clusterIAMRole.Arn,
+			Version:                    pulumi.String(eksVersion),
+			BootstrapSelfManagedAddons: pulumi.Bool(false),
 			AccessConfig: eks.ClusterAccessConfigArgs{
 				AuthenticationMode: pulumi.String("API"),
 			},
