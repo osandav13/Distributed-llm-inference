@@ -5,5 +5,6 @@ config:
   infra:subnetCidr1: 10.1.1.0/24
   infra:subnetCidr2: 10.1.2.0/24
   infra:eksVersion: "1.35" 
+  infra:ciliumVersion: "1.20.1"
   infra:readOnlyUserArn: "arn:aws:iam::{{ secrets.AWS_ACCOUNT_ID }}:{{ secrets.AWS_READONLY_RESOURCE_NAME }}"
   infra:adminUserArn: "arn:aws:iam::{{ secrets.AWS_ACCOUNT_ID }}:{{ secrets.AWS_ADMIN_RESOURCE_NAME }}"
