@@ -34,7 +34,7 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::751703998718:role/github-iac-role
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-iac-role
           aws-region: us-east-1
 
       - name: Setup Pulumi
@@ -53,8 +53,8 @@ jobs:
       - name: Configure EKS access principals
         working-directory: ./infra
         env:
-          READONLY_PRINCIPAL_ARN: "arn:aws:iam::{{ secrets.AWS_ACCOUNT_ID }}:{{ secrets.AWS_READONLY_RESOURCE_NAME }}"
-          ADMIN_PRINCIPAL_ARN: "arn:aws:iam::{{ secrets.AWS_ACCOUNT_ID }}:{{ secrets.AWS_ADMIN_RESOURCE_NAME }}"
+          READONLY_PRINCIPAL_ARN: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:${{ secrets.AWS_READONLY_RESOURCE_NAME }}
+          ADMIN_PRINCIPAL_ARN: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:${{ secrets.AWS_ADMIN_RESOURCE_NAME }}
         run: |
           if [ -z "$READONLY_PRINCIPAL_ARN" ] || [ -z "$ADMIN_PRINCIPAL_ARN" ]; then
             echo "Both AWS_READONLY_PRINCIPAL_ARN and AWS_ADMIN_PRINCIPAL_ARN GitHub secrets must be set."
@@ -83,7 +83,7 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::{{ secrets.AWS_ACCOUNT_ID }}:role/github-iac-role
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-iac-role
           aws-region: us-east-1
 
       - name: Setup Pulumi
