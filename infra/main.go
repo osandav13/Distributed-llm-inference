@@ -246,7 +246,8 @@ func main() {
 			Version:                    pulumi.String(eksVersion),
 			BootstrapSelfManagedAddons: pulumi.Bool(false),
 			AccessConfig: eks.ClusterAccessConfigArgs{
-				AuthenticationMode: pulumi.String("API"),
+				AuthenticationMode:                      pulumi.String("API"),
+				BootstrapClusterCreatorAdminPermissions: pulumi.Bool(true),
 			},
 			VpcConfig: &eks.ClusterVpcConfigArgs{
 				SubnetIds: pulumi.StringArray{
