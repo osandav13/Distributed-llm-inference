@@ -310,15 +310,15 @@ func main() {
 				trap 'rm -f "$kubeconfig"' EXIT
 				aws eks update-kubeconfig --name %s --region %s --kubeconfig "$kubeconfig"
 				export KUBECONFIG="$kubeconfig"
-				helm upgrade --install cilium oci://quay.io/cilium/charts/cilium \\
-				--version %s \\
-				--namespace kube-system \\
-				--set eni.enabled=true \\
-				--set ipam.mode=eni \\
-				--set egressMasqueradeInterfaces=eth0 \\
-				--set routingMode=native \\
-				--set kubeProxyReplacement=true \\
-				--set k8sServiceHost=%s \\
+				helm upgrade --install cilium oci://quay.io/cilium/charts/cilium \
+				--version %s \
+				--namespace kube-system \
+				--set eni.enabled=true \
+				--set ipam.mode=eni \
+				--set egressMasqueradeInterfaces=eth0 \
+				--set routingMode=native \
+				--set kubeProxyReplacement=true \
+				--set k8sServiceHost=%s \
 				--set k8sServicePort=443`, eksCluster.Name, awsRegion, ciliumVersion, ciliumAPIHost),
 			Interpreter: pulumi.StringArray{
 				pulumi.String("/bin/bash"),
