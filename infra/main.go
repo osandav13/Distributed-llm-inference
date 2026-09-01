@@ -3,10 +3,12 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/ec2"
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/eks"
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/iam"
+	"github.com/pulumi/pulumi-command/sdk/go/command/local"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi/config"
 )
@@ -20,6 +22,7 @@ func main() {
 		subnetCidrOne := cfg.Require("subnetCidr1")
 		subnetCidrTwo := cfg.Require("subnetCidr2")
 		eksVersion := cfg.Require("eksVersion")
+		ciliumVersion := cfg.Require("ciliumVersion")
 		adminUserArn := cfg.Get("adminUserArn")
 		readOnlyUserArn := cfg.Get("readOnlyUserArn")
 
@@ -290,6 +293,63 @@ func main() {
 			return err
 		}
 
+		// Bootstrapping Cilium before creating nodegroup.
+		// once Argo CD is bootstrapped, it will be the only
+		// reconciler of the Cilium.
+		ciliumAPIHost := eksCluster.Endpoint.ApplyT(func(endpoint string) (string, error) {
+			parsed, err := url.Parse(endpoint)
+			if err != nil {
+				return "", fmt.Errorf("parse EKS endpoint: %w", err)
+			}
+			return parsed.Hostname(), nil
+		}).(pulumi.StringOutput)
+
+		deployCilium, err := local.NewCommand(ctx, "deploy-cilium", &local.CommandArgs{
+			Create: pulumi.Sprintf(`set -euo pipefail
+				kubeconfig="$(mktemp)"
+				trap 'rm -f "$kubeconfig"' EXIT
+				aws eks update-kubeconfig --name %s --region %s --kubeconfig "$kubeconfig"
+				export KUBECONFIG="$kubeconfig"
+				helm upgrade --install cilium oci://quay.io/cilium/charts/cilium \\
+				--version %s \\
+				--namespace kube-system \\
+				--set eni.enabled=true \\
+				--set ipam.mode=eni \\
+				--set egressMasqueradeInterfaces=eth0 \\
+				--set routingMode=native \\
+				--set kubeProxyReplacement=true \\
+				--set k8sServiceHost=%s \\
+				--set k8sServicePort=443`, eksCluster.Name, awsRegion, ciliumVersion, ciliumAPIHost),
+			Interpreter: pulumi.StringArray{
+				pulumi.String("/bin/bash"),
+				pulumi.String("-c"),
+			},
+			Triggers: pulumi.Array{eksCluster.ID()},
+		}, pulumi.DependsOn([]pulumi.Resource{eksCluster}))
+		if err != nil {
+			return err
+		}
+
+		// // add eks access entry for current user
+		// _, err = eks.NewAccessEntry(ctx, "admin-access-entry", &eks.AccessEntryArgs{
+		// 	ClusterName: eksCluster.Name,
+		// 	PrincipalArn: pulumi.String("arn:aws:iam::" + aws.GetCallerIdentity(ctx).Account.ApplyT(func(account string) string {
+		// 		return account
+		// 	}).(pulumi.StringOutput).ToStringOutput().ApplyT(func(account string) string {
+		// 		fmt.Println("aws:sts:assumed-role/" + account + "/root")
+		// 		return "arn:aws:iam::" + account + "/root"
+		// 	}).(pulumi.StringOutput)),
+		// 	AccessEntryType: pulumi.String("STANDARD"),
+		// 	BootstrapConfig: &eks.AccessEntryBootstrapConfigArgs{
+		// 		Groups: pulumi.StringArray{pulumi.String("system:masters")},
+		// 	},
+		// }, pulumi.DependsOn([]pulumi.Resource{
+		// 	eksCluster,
+		// }))
+		// if err != nil {
+		// 	return err
+		// }
+
 		// node launch template (attaches custom SG to nodes)
 		nodeLaunchTemplate, err := ec2.NewLaunchTemplate(ctx, "node-launch-template", &ec2.LaunchTemplateArgs{
 			Name: pulumi.String("eks-node-launch-template"),
@@ -346,6 +406,7 @@ func main() {
 			workerNodePolicyAttachment,
 			cnIPolicyAttachment,
 			containerRegistryReadOnlyPolicyAttachment,
+			deployCilium,
 		}))
 		if err != nil {
 			return err
