@@ -47,6 +47,22 @@ jobs:
       - name: Pulumi Login
         run: pulumi login ${{ vars.S3_URI }}
 
+      # GitHub expressions are evaluated here, not inside Pulumi.<stack>.yaml.
+      # Each secret must contain a complete IAM user or role ARN, for example:
+      # arn:aws:iam::123456789012:role/eks-readonly
+      - name: Configure EKS access principals
+        working-directory: ./infra
+        env:
+          READONLY_PRINCIPAL_ARN: "arn:aws:iam::{{ secrets.AWS_ACCOUNT_ID }}:{{ secrets.AWS_READONLY_RESOURCE_NAME }}"
+          ADMIN_PRINCIPAL_ARN: "arn:aws:iam::{{ secrets.AWS_ACCOUNT_ID }}:{{ secrets.AWS_ADMIN_RESOURCE_NAME }}"
+        run: |
+          if [ -z "$READONLY_PRINCIPAL_ARN" ] || [ -z "$ADMIN_PRINCIPAL_ARN" ]; then
+            echo "Both AWS_READONLY_PRINCIPAL_ARN and AWS_ADMIN_PRINCIPAL_ARN GitHub secrets must be set."
+            exit 1
+          fi
+          pulumi config set infra:readOnlyUserArn "$READONLY_PRINCIPAL_ARN" --stack ${{ github.event.inputs.stack }}
+          pulumi config set infra:adminUserArn "$ADMIN_PRINCIPAL_ARN" --stack ${{ github.event.inputs.stack }}
+
       - name: Pulumi Up
         run: pulumi up --yes --stack ${{ github.event.inputs.stack }}
         working-directory: ./infra
