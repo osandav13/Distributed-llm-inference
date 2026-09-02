@@ -49,7 +49,7 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-iac-role
-          aws-region: us-east-1
+          aws-region: ${{ vars.AWS_REGION }}
 
       - name: Setup Pulumi
         uses: pulumi/actions@v5
@@ -68,7 +68,7 @@ jobs:
           pulumi login ${{ vars.S3_URI }}
           cluster_name="$(pulumi stack output eksClusterName --stack "$STACK")"
           test -n "$cluster_name"
-          aws eks update-kubeconfig --name "$cluster_name" --region us-east-1
+          aws eks update-kubeconfig --name "$cluster_name" --region ${{ vars.AWS_REGION }}
           kubectl wait --for=condition=Ready nodes --all --timeout=10m
 
       - name: Deploy Argo CD

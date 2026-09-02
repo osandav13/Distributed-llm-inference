@@ -35,7 +35,7 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-iac-role
-          aws-region: us-east-1
+          aws-region: ${{ vars.AWS_REGION }}
 
       - name: Setup Pulumi
         uses: pulumi/actions@v5
@@ -62,6 +62,7 @@ jobs:
           fi
           pulumi config set infra:readOnlyUserArn "$READONLY_PRINCIPAL_ARN" --stack ${{ github.event.inputs.stack }}
           pulumi config set infra:adminUserArn "$ADMIN_PRINCIPAL_ARN" --stack ${{ github.event.inputs.stack }}
+          pulumi config set aws:region ${{ vars.AWS_REGION }} --stack ${{ github.event.inputs.stack }}
 
       - name: Pulumi Up
         run: pulumi up --yes --stack ${{ github.event.inputs.stack }}
@@ -93,7 +94,7 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-iac-role
-          aws-region: us-east-1
+          aws-region: ${{ vars.AWS_REGION }}
 
       - name: Setup Pulumi
         uses: pulumi/actions@v5
