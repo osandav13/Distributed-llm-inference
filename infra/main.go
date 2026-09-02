@@ -506,6 +506,7 @@ func main() {
 		ctx.Export("subnetOneId", subnetOne.ID())
 		ctx.Export("subnetTwoId", subnetTwo.ID())
 		ctx.Export("eksClusterId", eksCluster.ID())
+		ctx.Export("eksClusterName", eksCluster.Name)
 		ctx.Export("eksNodeGroupId", eksNodeGroup.ID())
 		ctx.Export("nodeSgId", nodeSG.ID())
 		return nil
