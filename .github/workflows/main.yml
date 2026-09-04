@@ -54,7 +54,8 @@ jobs:
         working-directory: ./infra
         env:
           READONLY_PRINCIPAL_ARN: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:${{ secrets.AWS_READONLY_RESOURCE_NAME }}
-          ADMIN_PRINCIPAL_ARN: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:${{ secrets.AWS_ADMIN_RESOURCE_NAME }}
+          ADMIN_PRINCIPAL_ARN: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:${{ secrets.AWS_ADMIN_RESOURCE_NAME }} 
+          EKS_EXTERNAL_SECRETS_OPERATOR_ROLE_ARN: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:${{ secrets.EKS_EXTERNAL_SECRETS_OPERATOR_RESOURCE_NAME}}
         run: |
           if [ -z "$READONLY_PRINCIPAL_ARN" ] || [ -z "$ADMIN_PRINCIPAL_ARN" ]; then
             echo "Both AWS_READONLY_PRINCIPAL_ARN and AWS_ADMIN_PRINCIPAL_ARN GitHub secrets must be set."
@@ -62,6 +63,7 @@ jobs:
           fi
           pulumi config set infra:readOnlyUserArn "$READONLY_PRINCIPAL_ARN" --stack ${{ github.event.inputs.stack }}
           pulumi config set infra:adminUserArn "$ADMIN_PRINCIPAL_ARN" --stack ${{ github.event.inputs.stack }}
+          pulumi config set infra:eksExternalSecretsOperatorRoleArn "$EKS_EXTERNAL_SECRETS_OPERATOR_ROLE_ARN" --stack ${{ github.event.inputs.stack }}
           pulumi config set aws:region ${{ vars.AWS_REGION }} --stack ${{ github.event.inputs.stack }}
 
       - name: Pulumi Up

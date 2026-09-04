@@ -81,6 +81,27 @@ jobs:
             --create-namespace \
             --wait \
             --timeout 10m
+## ---------------------------------------------------
+## this part can be removed when the repo is public. which removes the bootstrpping requirement
+      - name: Seed Argo CD Git Repo Credentials
+        run: |
+          GITHUB_PAT=$(aws ssm get-parameter \
+            --name "my-github-readonly" \
+            --with-decryption \
+            --region "${{ vars.AWS_REGION }}" \
+            --query "Parameter.Value" \
+            --output text)
+
+          kubectl create secret generic repo-llm-infra \
+            --namespace argocd \
+            --from-literal=type=git \
+            --from-literal=url="https://github.com/${GITHUB_REPOSITORY}.git" \
+            --from-literal=username="${{ github.repository_owner }}" \
+            --from-literal=password="$GITHUB_PAT" \
+            --dry-run=client -o yaml | \
+            kubectl label --local -f - argocd.argoproj.io/secret-type=repository -o yaml | \
+            kubectl apply -f -
+##-----------------------------------------------------
 
       # - name: Apply the root Application
       #   run: |
