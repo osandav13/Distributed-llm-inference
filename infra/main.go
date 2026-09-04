@@ -25,6 +25,7 @@ func main() {
 		ciliumVersion := cfg.Require("ciliumVersion")
 		adminUserArn := cfg.Get("adminUserArn")
 		readOnlyUserArn := cfg.Get("readOnlyUserArn")
+		eksExternalSecretsOperatorRoleArn := cfg.Get("eksExternalSecretsOperatorRoleArn")
 
 		//networking
 		vpc, err := ec2.NewVpc(ctx, "main-vpc", &ec2.VpcArgs{
@@ -289,6 +290,16 @@ func main() {
 		_, err = eks.NewAddon(ctx, "eks-addon-pod-identity-agent", &eks.AddonArgs{
 			AddonName:   pulumi.String("eks-pod-identity-agent"),
 			ClusterName: eksCluster.Name,
+		})
+		if err != nil {
+			return err
+		}
+		// pod identity association for external secrets operator
+		_, err = eks.NewPodIdentityAssociation(ctx, "eks-pod-identity-association", &eks.PodIdentityAssociationArgs{
+			ClusterName:    eksCluster.Name,
+			Namespace:      pulumi.String("external-secrets"),
+			RoleArn:        pulumi.String(eksExternalSecretsOperatorRoleArn),
+			ServiceAccount: pulumi.String("external-secrets"),
 		})
 		if err != nil {
 			return err
