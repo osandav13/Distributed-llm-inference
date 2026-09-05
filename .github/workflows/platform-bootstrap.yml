@@ -79,6 +79,10 @@ jobs:
             --version "$ARGOCD_CHART_VERSION" \
             --namespace argocd \
             --create-namespace \
+            --set server.enabled=false \
+            --set dex.enabled=false \
+            --set notifications.enabled=false \
+            --set applicationSet.enabled=false \
             --wait \
             --timeout 10m
 ## ---------------------------------------------------
