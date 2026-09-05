@@ -106,10 +106,9 @@ jobs:
             kubectl label --local -f - argocd.argoproj.io/secret-type=repository -o yaml | \
             kubectl apply -f -
 ##-----------------------------------------------------
-
-      # - name: Apply the root Application
-      #   run: |
-      #     sed \
-      #       -e "s|__REPOSITORY_URL__|https://github.com/${GITHUB_REPOSITORY}.git|" \
-      #       -e "s|__TARGET_REVISION__|${REVISION}|" \
-      #       manifests/argocd/root-app.yaml | kubectl apply -f -
+      - name: Apply the root Application
+        run: |
+          sed \
+            -e "s|__REPOSITORY_URL__|https://github.com/${GITHUB_REPOSITORY}.git|" \
+            -e "s|__TARGET_REVISION__|${REVISION}|" \
+            manifests/argocd/root-app.yaml | kubectl apply -f -
