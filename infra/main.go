@@ -277,14 +277,14 @@ func main() {
 			return err
 		}
 
-		//eks addons - aws ebs csi driver
-		_, err = eks.NewAddon(ctx, "eks-addon-aws-ebs-csi-driver", &eks.AddonArgs{
-			AddonName:   pulumi.String("aws-ebs-csi-driver"),
-			ClusterName: eksCluster.Name,
-		})
-		if err != nil {
-			return err
-		}
+		// //eks addons - aws ebs csi driver
+		// _, err = eks.NewAddon(ctx, "eks-addon-aws-ebs-csi-driver", &eks.AddonArgs{
+		// 	AddonName:   pulumi.String("aws-ebs-csi-driver"),
+		// 	ClusterName: eksCluster.Name,
+		// })
+		// if err != nil {
+		// 	return err
+		// }
 
 		// eks addons - eks pod identity agent
 		_, err = eks.NewAddon(ctx, "eks-addon-pod-identity-agent", &eks.AddonArgs{
