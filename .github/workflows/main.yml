@@ -75,6 +75,9 @@ jobs:
   platform-bootstrap:
     needs: create
     if: ${{ needs.create.result == 'success' }}
+    permissions:
+      id-token: write
+      contents: read
     uses: ./.github/workflows/platform-bootstrap.yml
     with:
       stack: ${{ github.event.inputs.stack }}
