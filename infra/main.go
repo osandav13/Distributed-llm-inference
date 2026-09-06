@@ -327,7 +327,7 @@ func main() {
 				--namespace kube-system \
 				--set eni.enabled=true \
 				--set ipam.mode=eni \
-				--set egressMasqueradeInterfaces=eth0 \
+				--set egressMasqueradeInterfaces=ens+ \
 				--set routingMode=native \
 				--set kubeProxyReplacement=true \
 				--set k8sServiceHost=%s \
