@@ -328,6 +328,7 @@ func main() {
 				--set eni.enabled=true \
 				--set ipam.mode=eni \
 				--set egressMasqueradeInterfaces=ens5 \
+				--set eni.awsEnablePrefixDelegation=true
 				--set routingMode=native \
 				--set kubeProxyReplacement=true \
 				--set k8sServiceHost=%s \
