@@ -329,10 +329,12 @@ func main() {
 				--set ipam.mode=eni \
 				--set egressMasqueradeInterfaces=ens5 \
 				--set eni.awsEnablePrefixDelegation=true \
+				--set enableIPv4Masquerade=true \
+				--set ipv4NativeRoutingCIDR=%s \
 				--set routingMode=native \
 				--set kubeProxyReplacement=true \
 				--set k8sServiceHost=%s \
-				--set k8sServicePort=443`, eksCluster.Name, awsRegion, ciliumVersion, ciliumAPIHost),
+				--set k8sServicePort=443`, eksCluster.Name, awsRegion, ciliumVersion, vpcCidr, ciliumAPIHost),
 			Interpreter: pulumi.StringArray{
 				pulumi.String("/bin/bash"),
 				pulumi.String("-c"),
