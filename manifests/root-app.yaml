@@ -10,7 +10,7 @@ spec:
   source:
     repoURL: __REPOSITORY_URL__
     targetRevision: __TARGET_REVISION__
-    path: manifests
+    path: manifests/apps
     directory:
       recurse: true
   destination:
