@@ -111,9 +111,22 @@ jobs:
 
       - name: Wait for External Secrets Operator
         run: |
-          kubectl wait --for=condition=Established \
-            crd/clustersecretstores.external-secrets.io \
-            --timeout=5m
+          # The CRD is ready only once it exists and Kubernetes has established
+          # it in API discovery. Argo CD creates it asynchronously.
+          for attempt in {1..60}; do
+            if kubectl get crd clustersecretstores.external-secrets.io \
+              -o jsonpath='{.status.conditions[?(@.type=="Established")].status}' \
+              2>/dev/null | grep -qx 'True'; then
+              break
+            fi
+
+            if [ "$attempt" -eq 60 ]; then
+              echo "Timed out waiting for the ClusterSecretStore CRD to be established."
+              exit 1
+            fi
+
+            sleep 5
+          done
           kubectl wait --for=condition=Available deployment \
             --all \
             --namespace external-secrets \
