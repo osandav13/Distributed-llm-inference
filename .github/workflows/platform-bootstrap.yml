@@ -106,9 +106,22 @@ jobs:
             kubectl label --local -f - argocd.argoproj.io/secret-type=repository -o yaml | \
             kubectl apply -f -
 ##-----------------------------------------------------
+      - name: Create External Secrets Operator Application
+        run: kubectl apply -f manifests/apps/external-secrets-operator.yaml
+
+      - name: Wait for External Secrets Operator
+        run: |
+          kubectl wait --for=condition=Established \
+            crd/clustersecretstores.external-secrets.io \
+            --timeout=5m
+          kubectl wait --for=condition=Available deployment \
+            --all \
+            --namespace external-secrets \
+            --timeout=5m
+
       - name: Apply the root Application
         run: |
           sed \
             -e "s|__REPOSITORY_URL__|https://github.com/${GITHUB_REPOSITORY}.git|" \
             -e "s|__TARGET_REVISION__|${REVISION}|" \
-            manifests/argocd/root-app.yaml | kubectl apply -f -
+            manifests/root-app.yaml | kubectl apply -f -
