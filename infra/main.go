@@ -233,6 +233,61 @@ func main() {
 			return err
 		}
 
+		eksHybridNodeTrustPolicyJSON, err := json.Marshal(map[string]interface{}{
+			"Version": "2012-10-17",
+			"Statement": []map[string]interface{}{
+				{
+					"Sid":    "",
+					"Effect": "Allow",
+					"Principal": map[string]string{
+						"Service": "ssm.amazonaws.com",
+					},
+					"Action": "sts:AssumeRole",
+					"Condition": map[string]map[string]string{
+						"StringEquals": {
+							"aws:SourceAccount": awsAccountID,
+						},
+						"ArnEquals": {
+							"aws:SourceArn": fmt.Sprintf("arn:aws:ssm:%s:%s:*", awsRegion, awsAccountID),
+						},
+					},
+				},
+			},
+		})
+		if err != nil {
+			return err
+		}
+
+		hybridNodeIAMRole, err := iam.NewRole(ctx, "hybrid-node-trust-policy", &iam.RoleArgs{
+			Name:             pulumi.String("hybrid-node-trust-policy"),
+			AssumeRolePolicy: pulumi.String(string(eksHybridNodeTrustPolicyJSON)),
+		})
+		if err != nil {
+			return err
+		}
+		_, err = iam.NewRolePolicyAttachment(ctx, "eks-describe-cluster-and-hybrid-ssm-policy-attachment", &iam.RolePolicyAttachmentArgs{
+			PolicyArn: pulumi.Sprintf("arn:aws:iam::%s:policy/EKS-Describe-Cluster-and-Hybrid-SSM-Policy", awsAccountID),
+			Role:      hybridNodeIAMRole.Name,
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = iam.NewRolePolicyAttachment(ctx, "amazon-ssm-managed-instance-core-attachment", &iam.RolePolicyAttachmentArgs{
+			PolicyArn: pulumi.String("arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"),
+			Role:      hybridNodeIAMRole.Name,
+		})
+		if err != nil {
+			return err
+		}
+		_, err = iam.NewRolePolicyAttachment(ctx, "amazon-ec2-container-registry-pull-only-attachment", &iam.RolePolicyAttachmentArgs{
+			PolicyArn: pulumi.String("arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly"),
+			Role:      hybridNodeIAMRole.Name,
+		})
+		if err != nil {
+			return err
+		}
+
 		// node security group
 		nodeSG, err := ec2.NewSecurityGroup(ctx, "node-sg", &ec2.SecurityGroupArgs{
 			VpcId:       vpc.ID(),
