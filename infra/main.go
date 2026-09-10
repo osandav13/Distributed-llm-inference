@@ -18,6 +18,7 @@ func main() {
 		cfg := config.New(ctx, "")
 		awsCfg := config.New(ctx, "aws")
 		awsRegion := awsCfg.Require("region")
+		awsAccountID := awsCfg.Require("accountID")
 		vpcCidr := cfg.Require("vpcCidr")
 		subnetCidrOne := cfg.Require("subnetCidr1")
 		subnetCidrTwo := cfg.Require("subnetCidr2")
@@ -203,10 +204,10 @@ func main() {
 				{
 					"Effect":   "Allow",
 					"Action":   "ssm:DeregisterManagedInstance",
-					"Resource": "arn:aws:ssm:*:751703998718:managed-instance/*",
+					"Resource": pulumi.Sprintf("arn:aws:ssm:*:%s:managed-instance/*", awsAccountID),
 					"Condition": map[string]map[string]string{
 						"StringEquals": {
-							"aws:ResourceTag/name": "osanda",
+							"aws:ResourceTag/name": "osanda", // this need to chaneg to ssm activation tag key value
 						},
 					},
 				},
