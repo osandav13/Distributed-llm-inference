@@ -197,6 +197,40 @@ func main() {
 		if err != nil {
 			return err
 		}
+		EKSDescribeClusterAndEKSHybridSSMPolicyJSON, err := json.Marshal(map[string]interface{}{
+			"Version": "2012-10-17",
+			"Statement": []map[string]interface{}{
+				{
+					"Effect":   "Allow",
+					"Action":   "ssm:DeregisterManagedInstance",
+					"Resource": "arn:aws:ssm:*:751703998718:managed-instance/*",
+					"Condition": map[string]map[string]string{
+						"StringEquals": {
+							"aws:ResourceTag/name": "osanda",
+						},
+					},
+				},
+				{
+					"Effect": "Allow",
+					"Action": []string{
+						"ssm:DescribeInstanceInformation",
+						"eks:DescribeCluster",
+					},
+					"Resource": "*",
+				},
+			},
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = iam.NewPolicy(ctx, "eks-describe-cluster-and-hybrid-ssm-policy", &iam.PolicyArgs{
+			Name:   pulumi.String("EKS-Describe-Cluster-and-Hybrid-SSM-Policy"),
+			Policy: pulumi.String(string(EKSDescribeClusterAndEKSHybridSSMPolicyJSON)),
+		})
+		if err != nil {
+			return err
+		}
 
 		// node security group
 		nodeSG, err := ec2.NewSecurityGroup(ctx, "node-sg", &ec2.SecurityGroupArgs{
