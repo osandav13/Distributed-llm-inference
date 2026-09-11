@@ -62,7 +62,7 @@ jobs:
           pulumi config set infra:readOnlyUserArn "$READONLY_PRINCIPAL_ARN" --plaintext --stack ${{ github.event.inputs.stack }}
           pulumi config set infra:adminUserArn "$ADMIN_PRINCIPAL_ARN" --plaintext --stack ${{ github.event.inputs.stack }}
           pulumi config set infra:eksExternalSecretsOperatorRoleArn "$EKS_EXTERNAL_SECRETS_OPERATOR_ROLE_ARN" --plaintext --stack ${{ github.event.inputs.stack }}
-          pulumi config set aws:accountID ${{ secrets.AWS_ACCOUNT_ID }} --stack ${{ github.event.inputs.stack }}
+          pulumi config set infra:awsAccountID ${{ secrets.AWS_ACCOUNT_ID }} --stack ${{ github.event.inputs.stack }}
           pulumi config set aws:region ${{ vars.AWS_REGION }} --stack ${{ github.event.inputs.stack }}
 
       - name: Pulumi Up
