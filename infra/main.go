@@ -333,7 +333,7 @@ func main() {
 			return string(bytes), nil
 		}).(pulumi.StringOutput)
 
-		_, err = iam.NewPolicy(ctx, "eks-describe-cluster-and-hybrid-ssm-policy", &iam.PolicyArgs{
+		EKSDescribeClusterAndEKSHybridSSMPolicy, err := iam.NewPolicy(ctx, "eks-describe-cluster-and-hybrid-ssm-policy", &iam.PolicyArgs{
 			Name:   pulumi.String("EKS-Describe-Cluster-and-Hybrid-SSM-Policy"),
 			Policy: EKSDescribeClusterAndEKSHybridSSMPolicyJSON,
 		})
@@ -344,7 +344,7 @@ func main() {
 		_, err = iam.NewRolePolicyAttachment(ctx, "eks-describe-cluster-and-hybrid-ssm-policy-attachment", &iam.RolePolicyAttachmentArgs{
 			PolicyArn: pulumi.Sprintf("arn:aws:iam::%s:policy/EKS-Describe-Cluster-and-Hybrid-SSM-Policy", awsAccountID),
 			Role:      hybridNodeIAMRole.Name,
-		})
+		}, pulumi.DependsOn([]pulumi.Resource{EKSDescribeClusterAndEKSHybridSSMPolicy}))
 		if err != nil {
 			return err
 		}
