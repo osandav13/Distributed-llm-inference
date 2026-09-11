@@ -199,40 +199,6 @@ func main() {
 		if err != nil {
 			return err
 		}
-		EKSDescribeClusterAndEKSHybridSSMPolicyJSON, err := json.Marshal(map[string]interface{}{
-			"Version": "2012-10-17",
-			"Statement": []map[string]interface{}{
-				{
-					"Effect":   "Allow",
-					"Action":   "ssm:DeregisterManagedInstance",
-					"Resource": pulumi.Sprintf("arn:aws:ssm:*:%s:managed-instance/*", awsAccountID),
-					"Condition": map[string]map[string]string{
-						"StringEquals": {
-							"aws:ResourceTag/name": "osanda", // this need to chaneg to ssm activation tag key value
-						},
-					},
-				},
-				{
-					"Effect": "Allow",
-					"Action": []string{
-						"ssm:DescribeInstanceInformation",
-						"eks:DescribeCluster",
-					},
-					"Resource": "*",
-				},
-			},
-		})
-		if err != nil {
-			return err
-		}
-
-		_, err = iam.NewPolicy(ctx, "eks-describe-cluster-and-hybrid-ssm-policy", &iam.PolicyArgs{
-			Name:   pulumi.String("EKS-Describe-Cluster-and-Hybrid-SSM-Policy"),
-			Policy: pulumi.String(string(EKSDescribeClusterAndEKSHybridSSMPolicyJSON)),
-		})
-		if err != nil {
-			return err
-		}
 
 		eksHybridNodeTrustPolicyJSON, err := json.Marshal(map[string]interface{}{
 			"Version": "2012-10-17",
@@ -355,6 +321,41 @@ func main() {
 		}, pulumi.DependsOn([]pulumi.Resource{
 			clusterPolicyAttachment,
 		}))
+		if err != nil {
+			return err
+		}
+
+		EKSDescribeClusterAndEKSHybridSSMPolicyJSON, err := json.Marshal(map[string]interface{}{
+			"Version": "2012-10-17",
+			"Statement": []map[string]interface{}{
+				{
+					"Effect":   "Allow",
+					"Action":   "ssm:DeregisterManagedInstance",
+					"Resource": pulumi.Sprintf("arn:aws:ssm:*:%s:managed-instance/*", awsAccountID),
+					"Condition": map[string]map[string]string{
+						"StringEquals": {
+							"aws:ResourceTag/EKSClusterARN": fmt.Sprintf("%s", eksCluster.Arn), // this need to chaneg to ssm activation tag key value
+						},
+					},
+				},
+				{
+					"Effect": "Allow",
+					"Action": []string{
+						"ssm:DescribeInstanceInformation",
+						"eks:DescribeCluster",
+					},
+					"Resource": "*",
+				},
+			},
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = iam.NewPolicy(ctx, "eks-describe-cluster-and-hybrid-ssm-policy", &iam.PolicyArgs{
+			Name:   pulumi.String("EKS-Describe-Cluster-and-Hybrid-SSM-Policy"),
+			Policy: pulumi.String(string(EKSDescribeClusterAndEKSHybridSSMPolicyJSON)),
+		})
 		if err != nil {
 			return err
 		}
