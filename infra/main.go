@@ -232,28 +232,6 @@ func main() {
 		if err != nil {
 			return err
 		}
-		_, err = iam.NewRolePolicyAttachment(ctx, "eks-describe-cluster-and-hybrid-ssm-policy-attachment", &iam.RolePolicyAttachmentArgs{
-			PolicyArn: pulumi.Sprintf("arn:aws:iam::%s:policy/EKS-Describe-Cluster-and-Hybrid-SSM-Policy", awsAccountID),
-			Role:      hybridNodeIAMRole.Name,
-		})
-		if err != nil {
-			return err
-		}
-
-		_, err = iam.NewRolePolicyAttachment(ctx, "amazon-ssm-managed-instance-core-attachment", &iam.RolePolicyAttachmentArgs{
-			PolicyArn: pulumi.String("arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"),
-			Role:      hybridNodeIAMRole.Name,
-		})
-		if err != nil {
-			return err
-		}
-		_, err = iam.NewRolePolicyAttachment(ctx, "amazon-ec2-container-registry-pull-only-attachment", &iam.RolePolicyAttachmentArgs{
-			PolicyArn: pulumi.String("arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly"),
-			Role:      hybridNodeIAMRole.Name,
-		})
-		if err != nil {
-			return err
-		}
 
 		// node security group
 		nodeSG, err := ec2.NewSecurityGroup(ctx, "node-sg", &ec2.SecurityGroupArgs{
@@ -358,6 +336,29 @@ func main() {
 		_, err = iam.NewPolicy(ctx, "eks-describe-cluster-and-hybrid-ssm-policy", &iam.PolicyArgs{
 			Name:   pulumi.String("EKS-Describe-Cluster-and-Hybrid-SSM-Policy"),
 			Policy: EKSDescribeClusterAndEKSHybridSSMPolicyJSON,
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = iam.NewRolePolicyAttachment(ctx, "eks-describe-cluster-and-hybrid-ssm-policy-attachment", &iam.RolePolicyAttachmentArgs{
+			PolicyArn: pulumi.Sprintf("arn:aws:iam::%s:policy/EKS-Describe-Cluster-and-Hybrid-SSM-Policy", awsAccountID),
+			Role:      hybridNodeIAMRole.Name,
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = iam.NewRolePolicyAttachment(ctx, "amazon-ssm-managed-instance-core-attachment", &iam.RolePolicyAttachmentArgs{
+			PolicyArn: pulumi.String("arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"),
+			Role:      hybridNodeIAMRole.Name,
+		})
+		if err != nil {
+			return err
+		}
+		_, err = iam.NewRolePolicyAttachment(ctx, "amazon-ec2-container-registry-pull-only-attachment", &iam.RolePolicyAttachmentArgs{
+			PolicyArn: pulumi.String("arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly"),
+			Role:      hybridNodeIAMRole.Name,
 		})
 		if err != nil {
 			return err
