@@ -8,6 +8,7 @@ import (
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/ec2"
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/eks"
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/iam"
+	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/ssm"
 	"github.com/pulumi/pulumi-command/sdk/go/command/local"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi/config"
@@ -354,6 +355,20 @@ func main() {
 		}, pulumi.DependsOn([]pulumi.Resource{
 			clusterPolicyAttachment,
 		}))
+		if err != nil {
+			return err
+		}
+
+		_, err = ssm.NewActivation(ctx, "hybrid-node-activation", &ssm.ActivationArgs{
+			Name:        pulumi.String("hybrid-node-activation"),
+			IamRole:     hybridNodeIAMRole.Name,
+			Description: pulumi.String("Activation for eks hybrid gpu node"),
+			Tags: pulumi.StringMap{
+				"Name":          pulumi.String("hybrid-node-activation"),
+				"ManagedBy":     pulumi.String("pulumi"),
+				"EKSClusterARN": eksCluster.Arn,
+			},
+		})
 		if err != nil {
 			return err
 		}
