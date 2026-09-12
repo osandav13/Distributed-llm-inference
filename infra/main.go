@@ -364,7 +364,7 @@ func main() {
 			return err
 		}
 
-		_, err = ssm.NewActivation(ctx, "hybrid-node-activation", &ssm.ActivationArgs{
+		hybridNodeActivation, err := ssm.NewActivation(ctx, "hybrid-node-activation", &ssm.ActivationArgs{
 			Name:        pulumi.String("hybrid-node-activation"),
 			IamRole:     hybridNodeIAMRole.Name,
 			Description: pulumi.String("Activation for eks hybrid gpu node"),
@@ -373,6 +373,24 @@ func main() {
 				"ManagedBy":     pulumi.String("pulumi"),
 				"EKSClusterARN": eksCluster.Arn,
 			},
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = ssm.NewParameter(ctx, "hybrid-gpu-node-activation-id", &ssm.ParameterArgs{
+			Name:  pulumi.String("/llm-inference/hybrid-gpu-node-activation-id"),
+			Type:  ssm.ParameterTypeString,
+			Value: hybridNodeActivation.ID(),
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = ssm.NewParameter(ctx, "hybrid-gpu-node-activation-code", &ssm.ParameterArgs{
+			Name:  pulumi.Sprintf("/llm-inference/hybrid-gpu-node-%s-activation-code", hybridNodeActivation.ID()),
+			Type:  ssm.ParameterTypeSecureString,
+			Value: hybridNodeActivation.ActivationCode,
 		})
 		if err != nil {
 			return err
