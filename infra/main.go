@@ -178,21 +178,21 @@ func main() {
 			return err
 		}
 
-		workerNodePolicyAttachment, err := iam.NewRolePolicyAttachment(ctx, "example-AmazonEKSWorkerNodePolicy", &iam.RolePolicyAttachmentArgs{
+		workerNodePolicyAttachment, err := iam.NewRolePolicyAttachment(ctx, "AmazonEKSWorkerNodePolicy", &iam.RolePolicyAttachmentArgs{
 			PolicyArn: pulumi.String("arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy"),
 			Role:      nodeRole.Name,
 		})
 		if err != nil {
 			return err
 		}
-		cnIPolicyAttachment, err := iam.NewRolePolicyAttachment(ctx, "example-AmazonEKS_CNI_Policy", &iam.RolePolicyAttachmentArgs{
+		cnIPolicyAttachment, err := iam.NewRolePolicyAttachment(ctx, "AmazonEKS_CNI_Policy", &iam.RolePolicyAttachmentArgs{
 			PolicyArn: pulumi.String("arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"),
 			Role:      nodeRole.Name,
 		})
 		if err != nil {
 			return err
 		}
-		containerRegistryReadOnlyPolicyAttachment, err := iam.NewRolePolicyAttachment(ctx, "example-AmazonEC2ContainerRegistryReadOnly", &iam.RolePolicyAttachmentArgs{
+		containerRegistryReadOnlyPolicyAttachment, err := iam.NewRolePolicyAttachment(ctx, "AmazonEC2ContainerRegistryReadOnly", &iam.RolePolicyAttachmentArgs{
 			PolicyArn: pulumi.String("arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"),
 			Role:      nodeRole.Name,
 		})
