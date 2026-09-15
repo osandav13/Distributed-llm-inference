@@ -23,6 +23,8 @@ func main() {
 		vpcCidr := cfg.Require("vpcCidr")
 		subnetCidrOne := cfg.Require("subnetCidr1")
 		subnetCidrTwo := cfg.Require("subnetCidr2")
+		remoteNodeNetworkCidr := cfg.Require("remoteNodeNetworkCidr")
+		remotePodNetworkCidr := cfg.Require("remotePodNetworkCidr")
 		eksVersion := cfg.Require("eksVersion")
 		ciliumVersion := cfg.Require("ciliumVersion")
 		adminUserArn := cfg.Get("adminUserArn")
@@ -289,6 +291,18 @@ func main() {
 				SubnetIds: pulumi.StringArray{
 					subnetOne.ID(),
 					subnetTwo.ID(),
+				},
+			},
+			RemoteNetworkConfig: &eks.ClusterRemoteNetworkConfigArgs{
+				RemoteNodeNetworks: &eks.ClusterRemoteNetworkConfigRemoteNodeNetworksArgs{
+					Cidrs: pulumi.StringArray{
+						pulumi.String(remoteNodeNetworkCidr),
+					},
+				},
+				RemotePodNetworks: &eks.ClusterRemoteNetworkConfigRemotePodNetworksArgs{
+					Cidrs: pulumi.StringArray{
+						pulumi.String(remotePodNetworkCidr),
+					},
 				},
 			},
 			Tags: pulumi.StringMap{
