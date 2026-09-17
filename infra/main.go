@@ -25,6 +25,7 @@ func main() {
 		subnetCidrTwo := cfg.Require("subnetCidr2")
 		remoteNodeNetworkCidr := cfg.Require("remoteNodeNetworkCidr")
 		remotePodNetworkCidr := cfg.Require("remotePodNetworkCidr")
+		nodeInstanceType := cfg.Require("nodeInstanceType")
 		eksVersion := cfg.Require("eksVersion")
 		ciliumVersion := cfg.Require("ciliumVersion")
 		adminUserArn := cfg.Get("adminUserArn")
@@ -540,7 +541,7 @@ func main() {
 				subnetTwo.ID(),
 			},
 			InstanceTypes: pulumi.StringArray{
-				pulumi.String("t3.medium"), //m7a.large, m6i.large, m7g.large
+				pulumi.String(nodeInstanceType), //m7a.large, m6i.large, m7g.large
 			},
 			ScalingConfig: &eks.NodeGroupScalingConfigArgs{
 				DesiredSize: pulumi.Int(1),
