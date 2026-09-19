@@ -532,9 +532,9 @@ func main() {
 
 		// eks node group
 
-		eksNodeGroup, err := eks.NewNodeGroup(ctx, "main-node-group", &eks.NodeGroupArgs{
+		eksNodeGroup, err := eks.NewNodeGroup(ctx, "inference-control-plane-node-group", &eks.NodeGroupArgs{
 			ClusterName:   eksCluster.Name,
-			NodeGroupName: pulumi.String("main-node-group"),
+			NodeGroupName: pulumi.String("inference-control-plane-node-group"),
 			NodeRoleArn:   nodeRole.Arn,
 			SubnetIds: pulumi.StringArray{
 				subnetOne.ID(),
@@ -556,7 +556,7 @@ func main() {
 				Version: nodeLaunchTemplate.LatestVersion.ApplyT(func(v int) string { return fmt.Sprintf("%d", v) }).(pulumi.StringOutput),
 			},
 			Tags: pulumi.StringMap{
-				"Name":        pulumi.String("main-node-group"),
+				"Name":        pulumi.String("inference-control-plane-node-group"),
 				"Environment": pulumi.String(ctx.Stack()),
 				"ManagedBy":   pulumi.String("pulumi"),
 			},
