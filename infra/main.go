@@ -656,6 +656,15 @@ func main() {
 			return err
 		}
 
+		_, err = eks.NewAccessEntry(ctx, "hybrid-node-access-entry", &eks.AccessEntryArgs{
+			ClusterName:  eksCluster.Name,
+			PrincipalArn: hybridNodeIAMRole.Arn,
+			Type:         pulumi.String("HYBRID_LINUX"),
+		})
+		if err != nil {
+			return err
+		}
+
 		ctx.Export("vpcId", vpc.ID())
 		ctx.Export("igwId", igw.ID())
 		ctx.Export("routeTableId", routeTable.ID())
