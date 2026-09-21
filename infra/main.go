@@ -336,6 +336,7 @@ func main() {
 						"Action": []string{
 							"ssm:DescribeInstanceInformation",
 							"eks:DescribeCluster",
+							"eks:ListAccessEntries",
 						},
 						"Resource": "*",
 					},
