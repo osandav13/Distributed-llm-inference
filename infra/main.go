@@ -228,8 +228,8 @@ func main() {
 			return err
 		}
 
-		hybridNodeIAMRole, err := iam.NewRole(ctx, "hybrid-node-trust-policy", &iam.RoleArgs{
-			Name:             pulumi.String("hybrid-node-trust-policy"),
+		hybridNodeIAMRole, err := iam.NewRole(ctx, "hybrid-node-iam-role", &iam.RoleArgs{
+			Name:             pulumi.String("hybrid-node-iam-role"),
 			AssumeRolePolicy: pulumi.String(string(eksHybridNodeTrustPolicyJSON)),
 		})
 		if err != nil {
