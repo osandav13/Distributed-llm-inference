@@ -462,23 +462,22 @@ func main() {
 
 		deployCilium, err := local.NewCommand(ctx, "deploy-cilium", &local.CommandArgs{
 			Create: pulumi.Sprintf(`set -euo pipefail
-				kubeconfig="$(mktemp)"
-				trap 'rm -f "$kubeconfig"' EXIT
-				aws eks update-kubeconfig --name %s --region %s --kubeconfig "$kubeconfig"
-				export KUBECONFIG="$kubeconfig"
-				helm upgrade --install cilium oci://quay.io/cilium/charts/cilium \
-				--version %s \
-				--namespace kube-system \
-				--set eni.enabled=true \
-				--set ipam.mode=eni \
-				--set egressMasqueradeInterfaces=ens5 \
-				--set eni.awsEnablePrefixDelegation=true \
-				--set enableIPv4Masquerade=true \
-				--set ipv4NativeRoutingCIDR=%s \
-				--set routingMode=native \
-				--set kubeProxyReplacement=true \
-				--set k8sServiceHost=%s \
-				--set k8sServicePort=443`, eksCluster.Name, awsRegion, ciliumVersion, vpcCidr, ciliumAPIHost),
+			kubeconfig="$(mktemp)"
+			trap 'rm -f "$kubeconfig"' EXIT
+			aws eks update-kubeconfig --name %s --region %s --kubeconfig "$kubeconfig"
+			export KUBECONFIG="$kubeconfig"
+			helm upgrade --install cilium oci://public.ecr.aws/eks/cilium/cilium \
+			--version %s \
+			--namespace kube-system \
+			--set ipam.mode=cluster-pool \
+			--set ipam.operator.clusterPoolIPv4MaskSize=24 \
+			--set ipam.operator.clusterPoolIPv4PodCIDRList[0]=%s \
+			--set enableIPv4Masquerade=true \
+			--set loadBalancer.serviceTopology=true \
+			--set operator.unmanagedPodWatcher.restart=false \
+			--set kubeProxyReplacement=true \
+			--set k8sServiceHost=%s \
+			--set k8sServicePort=443`, eksCluster.Name, awsRegion, ciliumVersion, remotePodNetworkCidr, ciliumAPIHost),
 			Interpreter: pulumi.StringArray{
 				pulumi.String("/bin/bash"),
 				pulumi.String("-c"),
