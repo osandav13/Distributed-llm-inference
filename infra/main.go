@@ -475,6 +475,8 @@ func main() {
 			--set enableIPv4Masquerade=true \
 			--set loadBalancer.serviceTopology=true \
 			--set operator.unmanagedPodWatcher.restart=false \
+			--set hubble.relay.enabled=true \
+			--set hubble.ui.enabled=true \
 			--set kubeProxyReplacement=true \
 			--set k8sServiceHost=%s \
 			--set k8sServicePort=443`, eksCluster.Name, awsRegion, ciliumVersion, remotePodNetworkCidr, ciliumAPIHost),
