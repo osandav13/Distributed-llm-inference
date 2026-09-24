@@ -478,7 +478,7 @@ func main() {
 			--set hubble.relay.enabled=true \
 			--set hubble.ui.enabled=true \
 			--set hubble.relay.image.repository=quay.io/cilium/hubble-relay \
-			--set hubble.relay.image.tag=1.20.0 \
+			--set hubble.relay.image.tag=v1.20.0 \
 			--set kubeProxyReplacement=true \
 			--set k8sServiceHost=%s \
 			--set k8sServicePort=443`, eksCluster.Name, awsRegion, ciliumVersion, remotePodNetworkCidr, ciliumAPIHost),
