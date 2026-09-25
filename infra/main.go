@@ -470,7 +470,7 @@ func main() {
 			--version %s \
 			--namespace kube-system \
 			--set ipam.mode=cluster-pool \
-			--set ipam.operator.clusterPoolIPv4MaskSize=24 \
+			--set ipam.operator.clusterPoolIPv4MaskSize=26 \
 			--set ipam.operator.clusterPoolIPv4PodCIDRList[0]=%s \
 			--set enableIPv4Masquerade=true \
 			--set loadBalancer.serviceTopology=true \
