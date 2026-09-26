@@ -5,7 +5,7 @@ config:
   infra:subnetCidr2: 10.1.2.0/24
   infra:remoteNodeNetworkCidr: 192.168.169.0/32
   infra:remotePodNetworkCidr: 10.2.0.0/23
-  infra:nodeInstanceType: t3.medium
+  infra:nodeInstanceType: t3.large
   infra:eksVersion: "1.36" 
   infra:ciliumVersion: "1.20.0-1"
 
