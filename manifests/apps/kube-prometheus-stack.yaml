@@ -19,6 +19,9 @@ spec:
           enabled: false
         kubeProxy:
           enabled: false
+        prometheusOperator:
+          nodeSelector:
+            eks.amazonaws.com/nodegroup: inference-control-plane-node-grou
   destination:
     server: https://kubernetes.default.svc
     namespace: observability
