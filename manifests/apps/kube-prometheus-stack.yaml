@@ -21,7 +21,10 @@ spec:
           enabled: false
         prometheusOperator:
           nodeSelector:
-            eks.amazonaws.com/nodegroup: inference-control-plane-node-grou
+            eks.amazonaws.com/nodegroup: inference-control-plane-node-group
+        grafana:
+          nodeSelector:
+            eks.amazonaws.com/nodegroup: inference-control-plane-node-group 
   destination:
     server: https://kubernetes.default.svc
     namespace: observability
