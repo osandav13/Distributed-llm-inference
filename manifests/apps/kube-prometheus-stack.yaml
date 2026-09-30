@@ -22,9 +22,24 @@ spec:
         prometheusOperator:
           nodeSelector:
             eks.amazonaws.com/nodegroup: inference-control-plane-node-group
+          admissionWebhooks:
+            patch:
+              nodeSelector:
+                eks.amazonaws.com/nodegroup: inference-control-plane-node-group
+        prometheus:
+          prometheusSpec:
+            nodeSelector:
+              eks.amazonaws.com/nodegroup: inference-control-plane-node-group
+        alertmanager:
+          alertmanagerSpec:
+            nodeSelector:
+              eks.amazonaws.com/nodegroup: inference-control-plane-node-group
         grafana:
           nodeSelector:
-            eks.amazonaws.com/nodegroup: inference-control-plane-node-group 
+            eks.amazonaws.com/nodegroup: inference-control-plane-node-group
+        kube-state-metrics:
+          nodeSelector:
+            eks.amazonaws.com/nodegroup: inference-control-plane-node-group
   destination:
     server: https://kubernetes.default.svc
     namespace: observability
