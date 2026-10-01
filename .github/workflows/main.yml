@@ -47,6 +47,12 @@ jobs:
       - name: Pulumi Login
         run: pulumi login ${{ vars.S3_URI }}
 
+      - name: Select or initialize stack
+        working-directory: ./infra
+        run: pulumi stack select ${{ github.event.inputs.stack }} || pulumi stack init ${{ github.event.inputs.stack }}
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+
       # GitHub expressions are evaluated here
       - name: Configure EKS access principals
         working-directory: ./infra
