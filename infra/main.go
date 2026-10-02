@@ -738,6 +738,20 @@ func main() {
 			return err
 		}
 
+		// tailscale router sg egress rule
+		_, err = ec2.NewSecurityGroupRule(ctx, "tailscale-router-sg-egress-all", &ec2.SecurityGroupRuleArgs{
+			Type:            pulumi.String("egress"),
+			FromPort:        pulumi.Int(0),
+			ToPort:          pulumi.Int(0),
+			Protocol:        pulumi.String("all"),
+			CidrBlocks:      pulumi.StringArray{pulumi.String("0.0.0.0/0")},
+			SecurityGroupId: tailscaleRouterSG.ID(),
+			Description:     pulumi.String("Allow all outbound traffic"),
+		})
+		if err != nil {
+			return err
+		}
+
 		//tailscale router instance
 		tailscaleRouter, err := ec2.NewInstance(ctx, "tailscale-router", &ec2.InstanceArgs{
 			Ami:          pulumi.String("ami-0c55b159cbfafe1f0"),
