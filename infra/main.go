@@ -25,6 +25,7 @@ func main() {
 		subnetCidrTwo := cfg.Require("subnetCidr2")
 		remoteNodeNetworkCidr := cfg.Require("remoteNodeNetworkCidr")
 		remotePodNetworkCidr := cfg.Require("remotePodNetworkCidr")
+		tailscaleReservedIPRange := cfg.Require("tailscaleReservedIPRange")
 		nodeInstanceType := cfg.Require("nodeInstanceType")
 		eksVersion := cfg.Require("eksVersion")
 		ciliumVersion := cfg.Require("ciliumVersion")
@@ -664,6 +665,68 @@ func main() {
 			ClusterName:  eksCluster.Name,
 			PrincipalArn: hybridNodeIAMRole.Arn,
 			Type:         pulumi.String("HYBRID_LINUX"),
+		})
+		if err != nil {
+			return err
+		}
+
+		// tailscale router security group
+		tailscaleRouterSG, err := ec2.NewSecurityGroup(ctx, "tailscale-router-sg", &ec2.SecurityGroupArgs{
+			VpcId:       vpc.ID(),
+			Description: pulumi.String("Security group for tailscale router"),
+		})
+		if err != nil {
+			return err
+		}
+
+		// tailscalerouter's sg ingress rules
+		_, err = ec2.NewSecurityGroupRule(ctx, "tailscale-router-ingress", &ec2.SecurityGroupRuleArgs{
+			Type:            pulumi.String("Ingress"),
+			FromPort:        pulumi.Int(8472),
+			ToPort:          pulumi.Int(8472),
+			Protocol:        pulumi.String("udp"),
+			CidrBlocks:      pulumi.StringArray{pulumi.String(vpcCidr)},
+			SecurityGroupId: tailscaleRouterSG.ID(),
+			Description:     pulumi.String("Allow inbound VXLAN traffic from aws node to hybrid node"),
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = ec2.NewSecurityGroupRule(ctx, "tailscale-router-ingress", &ec2.SecurityGroupRuleArgs{
+			Type:            pulumi.String("Ingress"),
+			FromPort:        pulumi.Int(4240),
+			ToPort:          pulumi.Int(4240),
+			Protocol:        pulumi.String("tcp"),
+			CidrBlocks:      pulumi.StringArray{pulumi.String(vpcCidr)},
+			SecurityGroupId: tailscaleRouterSG.ID(),
+			Description:     pulumi.String("Allow inbound cilium health traffic from aws node to hybrid node"),
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = ec2.NewSecurityGroupRule(ctx, "tailscale-router-ingress", &ec2.SecurityGroupRuleArgs{
+			Type:            pulumi.String("Ingress"),
+			FromPort:        pulumi.Int(10250),
+			ToPort:          pulumi.Int(10250),
+			Protocol:        pulumi.String("tcp"),
+			CidrBlocks:      pulumi.StringArray{pulumi.String(vpcCidr)},
+			SecurityGroupId: tailscaleRouterSG.ID(),
+			Description:     pulumi.String("Allow inbound kubelet traffic from aws node to hybrid node"),
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = ec2.NewSecurityGroupRule(ctx, "tailscale-router-ingress", &ec2.SecurityGroupRuleArgs{
+			Type:            pulumi.String("Ingress"),
+			FromPort:        pulumi.Int(-1),
+			ToPort:          pulumi.Int(-1),
+			Protocol:        pulumi.String("icmp"),
+			CidrBlocks:      pulumi.StringArray{pulumi.String(vpcCidr)},
+			SecurityGroupId: tailscaleRouterSG.ID(),
+			Description:     pulumi.String("Allow inbound cilium health ping traffic from aws node to hybrid node"),
 		})
 		if err != nil {
 			return err
