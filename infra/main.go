@@ -62,17 +62,20 @@ func main() {
 
 		routeTable, err := ec2.NewRouteTable(ctx, "main-route-table", &ec2.RouteTableArgs{
 			VpcId: vpc.ID(),
-			Routes: ec2.RouteTableRouteArray{
-				ec2.RouteTableRouteArgs{
-					CidrBlock: pulumi.String("0.0.0.0/0"),
-					GatewayId: igw.ID(),
-				},
-			},
 			Tags: pulumi.StringMap{
 				"Name":        pulumi.String("main-route-table"),
 				"Environment": pulumi.String(ctx.Stack()),
 				"ManagedBy":   pulumi.String("pulumi"),
 			},
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = ec2.NewRoute(ctx, "remote-node-cidr-route", &ec2.RouteArgs{
+			RouteTableId:         routeTable.ID(),
+			DestinationCidrBlock: pulumi.String("0.0.0.0/0"),
+			GatewayId:            igw.ID(),
 		})
 		if err != nil {
 			return err
