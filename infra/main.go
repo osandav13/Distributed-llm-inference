@@ -106,6 +106,9 @@ func main() {
 				"ManagedBy":   pulumi.String("pulumi"),
 			},
 		})
+		if err != nil {
+			return err
+		}
 
 		_, err = ec2.NewRouteTableAssociation(ctx, "main-route-table-association", &ec2.RouteTableAssociationArgs{
 			RouteTableId: routeTable.ID(),
@@ -683,8 +686,8 @@ func main() {
 		}
 
 		// tailscalerouter's sg ingress rules
-		_, err = ec2.NewSecurityGroupRule(ctx, "tailscale-router-ingress", &ec2.SecurityGroupRuleArgs{
-			Type:            pulumi.String("Ingress"),
+		_, err = ec2.NewSecurityGroupRule(ctx, "tailscale-router-ingress-udp-8472", &ec2.SecurityGroupRuleArgs{
+			Type:            pulumi.String("ingress"),
 			FromPort:        pulumi.Int(8472),
 			ToPort:          pulumi.Int(8472),
 			Protocol:        pulumi.String("udp"),
@@ -696,8 +699,8 @@ func main() {
 			return err
 		}
 
-		_, err = ec2.NewSecurityGroupRule(ctx, "tailscale-router-ingress", &ec2.SecurityGroupRuleArgs{
-			Type:            pulumi.String("Ingress"),
+		_, err = ec2.NewSecurityGroupRule(ctx, "tailscale-router-ingress-tcp-4240", &ec2.SecurityGroupRuleArgs{
+			Type:            pulumi.String("ingress"),
 			FromPort:        pulumi.Int(4240),
 			ToPort:          pulumi.Int(4240),
 			Protocol:        pulumi.String("tcp"),
@@ -709,8 +712,8 @@ func main() {
 			return err
 		}
 
-		_, err = ec2.NewSecurityGroupRule(ctx, "tailscale-router-ingress", &ec2.SecurityGroupRuleArgs{
-			Type:            pulumi.String("Ingress"),
+		_, err = ec2.NewSecurityGroupRule(ctx, "tailscale-router-ingress-tcp-10250", &ec2.SecurityGroupRuleArgs{
+			Type:            pulumi.String("ingress"),
 			FromPort:        pulumi.Int(10250),
 			ToPort:          pulumi.Int(10250),
 			Protocol:        pulumi.String("tcp"),
@@ -722,8 +725,8 @@ func main() {
 			return err
 		}
 
-		_, err = ec2.NewSecurityGroupRule(ctx, "tailscale-router-ingress", &ec2.SecurityGroupRuleArgs{
-			Type:            pulumi.String("Ingress"),
+		_, err = ec2.NewSecurityGroupRule(ctx, "tailscale-router-ingress-icmp-all", &ec2.SecurityGroupRuleArgs{
+			Type:            pulumi.String("ingress"),
 			FromPort:        pulumi.Int(-1),
 			ToPort:          pulumi.Int(-1),
 			Protocol:        pulumi.String("icmp"),
