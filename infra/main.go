@@ -751,6 +751,24 @@ func main() {
 			return err
 		}
 
+		_, err = ec2.NewRoute(ctx, "remote-node-route", &ec2.RouteArgs{
+			RouteTableId:         routeTable.ID(),
+			DestinationCidrBlock: pulumi.String(remoteNodeNetworkCidr),
+			NetworkInterfaceId:   tailscaleRouter.PrimaryNetworkInterfaceId,
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = ec2.NewRoute(ctx, "tailscale-reserved-range-route", &ec2.RouteArgs{
+			RouteTableId:         routeTable.ID(),
+			DestinationCidrBlock: pulumi.String(tailscaleReservedIPRange),
+			NetworkInterfaceId:   tailscaleRouter.PrimaryNetworkInterfaceId,
+		})
+		if err != nil {
+			return err
+		}
+
 		ctx.Export("vpcId", vpc.ID())
 		ctx.Export("igwId", igw.ID())
 		ctx.Export("routeTableId", routeTable.ID())
