@@ -732,6 +732,25 @@ func main() {
 			return err
 		}
 
+		//tailscale router instance
+		tailscaleRouter, err := ec2.NewInstance(ctx, "tailscale-router", &ec2.InstanceArgs{
+			Ami:          pulumi.String("ami-0c55b159cbfafe1f0"),
+			InstanceType: pulumi.String("t3.nano"),
+			SubnetId:     subnetOne.ID(),
+			VpcSecurityGroupIds: pulumi.StringArray{
+				tailscaleRouterSG.ID(),
+			},
+			SourceDestCheck: pulumi.Bool(false),
+			Tags: pulumi.StringMap{
+				"Name":        pulumi.String("tailscale-router"),
+				"Environment": pulumi.String(ctx.Stack()),
+				"ManagedBy":   pulumi.String("pulumi"),
+			},
+		})
+		if err != nil {
+			return err
+		}
+
 		ctx.Export("vpcId", vpc.ID())
 		ctx.Export("igwId", igw.ID())
 		ctx.Export("routeTableId", routeTable.ID())
