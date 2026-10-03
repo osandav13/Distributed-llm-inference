@@ -243,47 +243,47 @@ func main() {
 			return err
 		}
 
-		// node security group
-		nodeSG, err := ec2.NewSecurityGroup(ctx, "node-sg", &ec2.SecurityGroupArgs{
-			VpcId:       vpc.ID(),
-			Description: pulumi.String("Security group for EKS worker nodes"),
-			Tags: pulumi.StringMap{
-				"Name":        pulumi.String("eks-node-sg"),
-				"Environment": pulumi.String(ctx.Stack()),
-				"ManagedBy":   pulumi.String("pulumi"),
-			},
-		})
-		if err != nil {
-			return err
-		}
+		// // node security group
+		// nodeSG, err := ec2.NewSecurityGroup(ctx, "node-sg", &ec2.SecurityGroupArgs{
+		// 	VpcId:       vpc.ID(),
+		// 	Description: pulumi.String("Security group for EKS worker nodes"),
+		// 	Tags: pulumi.StringMap{
+		// 		"Name":        pulumi.String("eks-node-sg"),
+		// 		"Environment": pulumi.String(ctx.Stack()),
+		// 		"ManagedBy":   pulumi.String("pulumi"),
+		// 	},
+		// })
+		// if err != nil {
+		// 	return err
+		// }
 
-		// allow nodes to communicate with each other
-		_, err = ec2.NewSecurityGroupRule(ctx, "node-sg-ingress-self", &ec2.SecurityGroupRuleArgs{
-			Type:            pulumi.String("ingress"),
-			FromPort:        pulumi.Int(0),
-			ToPort:          pulumi.Int(0),
-			Protocol:        pulumi.String("all"),
-			Self:            pulumi.Bool(true),
-			SecurityGroupId: nodeSG.ID(),
-			Description:     pulumi.String("Allow all traffic between nodes"),
-		})
-		if err != nil {
-			return err
-		}
+		// // allow nodes to communicate with each other
+		// _, err = ec2.NewSecurityGroupRule(ctx, "node-sg-ingress-self", &ec2.SecurityGroupRuleArgs{
+		// 	Type:            pulumi.String("ingress"),
+		// 	FromPort:        pulumi.Int(0),
+		// 	ToPort:          pulumi.Int(0),
+		// 	Protocol:        pulumi.String("all"),
+		// 	Self:            pulumi.Bool(true),
+		// 	SecurityGroupId: nodeSG.ID(),
+		// 	Description:     pulumi.String("Allow all traffic between nodes"),
+		// })
+		// if err != nil {
+		// 	return err
+		// }
 
-		// allow all outbound
-		_, err = ec2.NewSecurityGroupRule(ctx, "node-sg-egress-all", &ec2.SecurityGroupRuleArgs{
-			Type:            pulumi.String("egress"),
-			FromPort:        pulumi.Int(0),
-			ToPort:          pulumi.Int(0),
-			Protocol:        pulumi.String("all"),
-			CidrBlocks:      pulumi.StringArray{pulumi.String("0.0.0.0/0")},
-			SecurityGroupId: nodeSG.ID(),
-			Description:     pulumi.String("Allow all outbound traffic"),
-		})
-		if err != nil {
-			return err
-		}
+		// // allow all outbound
+		// _, err = ec2.NewSecurityGroupRule(ctx, "node-sg-egress-all", &ec2.SecurityGroupRuleArgs{
+		// 	Type:            pulumi.String("egress"),
+		// 	FromPort:        pulumi.Int(0),
+		// 	ToPort:          pulumi.Int(0),
+		// 	Protocol:        pulumi.String("all"),
+		// 	CidrBlocks:      pulumi.StringArray{pulumi.String("0.0.0.0/0")},
+		// 	SecurityGroupId: nodeSG.ID(),
+		// 	Description:     pulumi.String("Allow all outbound traffic"),
+		// })
+		// if err != nil {
+		// 	return err
+		// }
 
 		// eks cluster
 
@@ -523,7 +523,7 @@ func main() {
 		nodeLaunchTemplate, err := ec2.NewLaunchTemplate(ctx, "node-launch-template", &ec2.LaunchTemplateArgs{
 			Name: pulumi.String("eks-node-launch-template"),
 			VpcSecurityGroupIds: pulumi.StringArray{
-				nodeSG.ID(),
+				// nodeSG.ID(),
 				eksCluster.VpcConfig.ClusterSecurityGroupId().Elem(),
 			},
 			TagSpecifications: ec2.LaunchTemplateTagSpecificationArray{
@@ -798,7 +798,7 @@ func main() {
 		ctx.Export("eksClusterId", eksCluster.ID())
 		ctx.Export("eksClusterName", eksCluster.Name)
 		ctx.Export("eksNodeGroupId", eksNodeGroup.ID())
-		ctx.Export("nodeSgId", nodeSG.ID())
+		//ctx.Export("nodeSgId", nodeSG.ID())
 		return nil
 	})
 }
