@@ -10,6 +10,7 @@ import (
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/iam"
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/ssm"
 	"github.com/pulumi/pulumi-command/sdk/go/command/local"
+	"github.com/pulumi/pulumi-tailscale/sdk/go/tailscale"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi/config"
 )
@@ -401,6 +402,17 @@ func main() {
 			return err
 		}
 
+		tailNetAuthKey, err := tailscale.NewTailnetKey(ctx, "tailscale-authkey", &tailscale.TailnetKeyArgs{
+			Reusable:      pulumi.Bool(true),
+			Ephemeral:     pulumi.Bool(true),
+			Preauthorized: pulumi.Bool(true),
+			Expiry:        pulumi.Int(86400),
+			Description:   pulumi.String("tailscale authkey for router and hybrid gpu node"),
+		})
+		if err != nil {
+			return err
+		}
+
 		_, err = ssm.NewParameter(ctx, "hybrid-gpu-node-activation-id", &ssm.ParameterArgs{
 			Name:  pulumi.String("/llm-inference/hybrid-gpu-node-activation-id"),
 			Type:  ssm.ParameterTypeString,
@@ -414,6 +426,15 @@ func main() {
 			Name:  pulumi.Sprintf("/llm-inference/hybrid-gpu-node-%s-activation-code", hybridNodeActivation.ID()),
 			Type:  ssm.ParameterTypeSecureString,
 			Value: hybridNodeActivation.ActivationCode,
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = ssm.NewParameter(ctx, "tailscale-authkey", &ssm.ParameterArgs{
+			Name:  pulumi.String("/llm-inference/tailscale-authkey"),
+			Type:  ssm.ParameterTypeSecureString,
+			Value: tailNetAuthKey.Key,
 		})
 		if err != nil {
 			return err
