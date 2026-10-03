@@ -623,6 +623,45 @@ func main() {
 		// 	return err
 		// }
 
+		_, err = ec2.NewSecurityGroupRule(ctx, "control-plane-node-ingress-udp-8472", &ec2.SecurityGroupRuleArgs{
+			Type:            pulumi.String("ingress"),
+			FromPort:        pulumi.Int(8472),
+			ToPort:          pulumi.Int(8472),
+			Protocol:        pulumi.String("udp"),
+			CidrBlocks:      pulumi.StringArray{pulumi.String(tailscaleReservedIPRange)},
+			SecurityGroupId: eksCluster.VpcConfig.ClusterSecurityGroupId().Elem(),
+			Description:     pulumi.String("Allow inbound VXLAN traffic from hybrid node to aws node"),
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = ec2.NewSecurityGroupRule(ctx, "control-plane-node-ingress-icmp-all", &ec2.SecurityGroupRuleArgs{
+			Type:            pulumi.String("ingress"),
+			FromPort:        pulumi.Int(-1),
+			ToPort:          pulumi.Int(-1),
+			Protocol:        pulumi.String("icmp"),
+			CidrBlocks:      pulumi.StringArray{pulumi.String(tailscaleReservedIPRange)},
+			SecurityGroupId: eksCluster.VpcConfig.ClusterSecurityGroupId().Elem(),
+			Description:     pulumi.String("Allow inbound cilium health ping traffic from hybrid node to aws node"),
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = ec2.NewSecurityGroupRule(ctx, "control-plane-node-ingress-tcp-4240", &ec2.SecurityGroupRuleArgs{
+			Type:            pulumi.String("ingress"),
+			FromPort:        pulumi.Int(4240),
+			ToPort:          pulumi.Int(4240),
+			Protocol:        pulumi.String("tcp"),
+			CidrBlocks:      pulumi.StringArray{pulumi.String(tailscaleReservedIPRange)},
+			SecurityGroupId: eksCluster.VpcConfig.ClusterSecurityGroupId().Elem(),
+			Description:     pulumi.String("Allow inbound cilium health traffic from hybrid node to aws node"),
+		})
+		if err != nil {
+			return err
+		}
+
 		// EKS Access Entries for IAM users
 
 		readOnlyAccessEntry, err := eks.NewAccessEntry(ctx, "readonly-access-entry", &eks.AccessEntryArgs{
