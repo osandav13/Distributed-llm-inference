@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/ec2"
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/eks"
@@ -33,6 +36,12 @@ func main() {
 		adminUserArn := cfg.Get("adminUserArn")
 		readOnlyUserArn := cfg.Get("readOnlyUserArn")
 		eksExternalSecretsOperatorRoleArn := cfg.Get("eksExternalSecretsOperatorRoleArn")
+
+		scriptPath := filepath.Join("./scripts/", "tailscale-router-bootstrap.sh")
+		scriptBytes, err := os.ReadFile(scriptPath)
+		if err != nil {
+			return err
+		}
 
 		//networking
 		vpc, err := ec2.NewVpc(ctx, "main-vpc", &ec2.VpcArgs{
@@ -812,6 +821,16 @@ func main() {
 			return err
 		}
 
+		scriptTemplate := string(scriptBytes)
+
+		userData := tailNetAuthKey.Key.ToStringOutput().ApplyT(func(key string) string {
+			replacer := strings.NewReplacer(
+				"__TIALSCALE_AUTH_KEY__", key,
+				"__ADVERTISED_ROUTES__", vpcCidr,
+			)
+			return replacer.Replace(scriptTemplate)
+		}).(pulumi.StringOutput)
+
 		//tailscale router instance
 		tailscaleRouter, err := ec2.NewInstance(ctx, "tailscale-router", &ec2.InstanceArgs{
 			Ami:          pulumi.String("ami-0c55b159cbfafe1f0"),
@@ -821,6 +840,7 @@ func main() {
 				tailscaleRouterSG.ID(),
 			},
 			SourceDestCheck: pulumi.Bool(false),
+			UserData:        userData,
 			Tags: pulumi.StringMap{
 				"Name":        pulumi.String("tailscale-router"),
 				"Environment": pulumi.String(ctx.Stack()),
@@ -831,11 +851,44 @@ func main() {
 			return err
 		}
 
+		// verify the router joined the tailnet before wiring routes to it.
+		verifyTailscaleRouter, err := local.NewCommand(ctx, "verify-tailscale-router", &local.CommandArgs{
+			Create: pulumi.String(`set -euo pipefail
+			: "${TAILSCALE_API_KEY:?TAILSCALE_API_KEY must be set to verify the tailscale router}"
+			max_attempts=4
+			delay=10
+			for attempt in $(seq 1 "$max_attempts"); do
+				connected="$(curl -fsS -u "${TAILSCALE_API_KEY}:" \
+					"https://api.tailscale.com/api/v2/tailnet/-/devices?fields=all" \
+					| jq -r '[.devices[] | select(.hostname == "tailscale-router" and .connectedToControl == true)] | length' \
+					|| echo 0)"
+				if [ "${connected:-0}" -gt 0 ]; then
+					echo "tailscale-router joined the tailnet (attempt ${attempt}/${max_attempts})"
+					exit 0
+				fi
+				if [ "$attempt" -lt "$max_attempts" ]; then
+					echo "tailscale-router not on tailnet yet (attempt ${attempt}/${max_attempts}), retrying in ${delay}s" >&2
+					sleep "$delay"
+					delay=$((delay * 2))
+				fi
+			done
+			echo "tailscale-router failed to join the tailnet after ${max_attempts} attempts" >&2
+			exit 1`),
+			Interpreter: pulumi.StringArray{
+				pulumi.String("/bin/bash"),
+				pulumi.String("-c"),
+			},
+			Triggers: pulumi.Array{tailscaleRouter.ID()},
+		}, pulumi.DependsOn([]pulumi.Resource{tailscaleRouter}))
+		if err != nil {
+			return err
+		}
+
 		_, err = ec2.NewRoute(ctx, "remote-node-route", &ec2.RouteArgs{
 			RouteTableId:         routeTable.ID(),
 			DestinationCidrBlock: pulumi.String(remoteNodeNetworkCidr),
 			NetworkInterfaceId:   tailscaleRouter.PrimaryNetworkInterfaceId,
-		})
+		}, pulumi.DependsOn([]pulumi.Resource{verifyTailscaleRouter}))
 		if err != nil {
 			return err
 		}
@@ -844,7 +897,7 @@ func main() {
 			RouteTableId:         routeTable.ID(),
 			DestinationCidrBlock: pulumi.String(tailscaleReservedIPRange),
 			NetworkInterfaceId:   tailscaleRouter.PrimaryNetworkInterfaceId,
-		})
+		}, pulumi.DependsOn([]pulumi.Resource{verifyTailscaleRouter}))
 		if err != nil {
 			return err
 		}
