@@ -76,6 +76,7 @@ jobs:
         working-directory: ./infra
         env:
           PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          TAILSCALE_API_KEY: ${{ secrets.TAILSCALE_API_KEY }}
 
   platform-bootstrap:
     needs: create
