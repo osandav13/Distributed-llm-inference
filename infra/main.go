@@ -833,7 +833,7 @@ func main() {
 
 		//tailscale router instance
 		tailscaleRouter, err := ec2.NewInstance(ctx, "tailscale-router", &ec2.InstanceArgs{
-			Ami:          pulumi.String("ami-0c55b159cbfafe1f0"),
+			Ami:          pulumi.String("resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"),
 			InstanceType: pulumi.String("t3.nano"),
 			SubnetId:     subnetOne.ID(),
 			VpcSecurityGroupIds: pulumi.StringArray{
