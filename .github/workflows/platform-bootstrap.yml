@@ -38,7 +38,7 @@ jobs:
     env:
       STACK: ${{ inputs.stack }}
       REVISION: ${{ inputs.revision }}
-      ARGOCD_CHART_VERSION: ${{ vars.ARGO_CD_CHART_VERSION }}
+      ARGOCD_CHART_VERSION: ${{ vars.ARGOCD_CHART_VERSION  }}
 
     steps:
       - uses: actions/checkout@v4
