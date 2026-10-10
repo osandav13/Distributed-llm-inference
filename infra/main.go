@@ -852,18 +852,21 @@ func main() {
 		}
 
 		// verify the router joined the tailnet before wiring routes to it.
+		// stdout is only the router's tailscale device id, which delete reads
+		// back from PULUMI_COMMAND_STDOUT to remove exactly that device on destroy.
 		verifyTailscaleRouter, err := local.NewCommand(ctx, "verify-tailscale-router", &local.CommandArgs{
 			Create: pulumi.String(`set -euo pipefail
 			: "${TAILSCALE_API_KEY:?TAILSCALE_API_KEY must be set to verify the tailscale router}"
 			max_attempts=10
 			delay=5
 			for attempt in $(seq 1 "$max_attempts"); do
-				connected="$(curl -fsS -u "${TAILSCALE_API_KEY}:" \
+				device_id="$(curl -fsS -u "${TAILSCALE_API_KEY}:" \
 					"https://api.tailscale.com/api/v2/tailnet/-/devices?fields=all" \
-					| jq -r '[.devices[] | select(.hostname == "tailscale-router" and .connectedToControl == true)] | length' \
-					|| echo 0)"
-				if [ "${connected:-0}" -gt 0 ]; then
-					echo "tailscale-router joined the tailnet (attempt ${attempt}/${max_attempts})"
+					| jq -r '[.devices[] | select(.hostname == "tailscale-router" and .connectedToControl == true)] | max_by(.created) | .id // empty' \
+					|| true)"
+				if [ -n "$device_id" ]; then
+					echo "tailscale-router joined the tailnet as device ${device_id} (attempt ${attempt}/${max_attempts})" >&2
+					echo "$device_id"
 					exit 0
 				fi
 				if [ "$attempt" -lt "$max_attempts" ]; then
@@ -874,6 +877,22 @@ func main() {
 			done
 			echo "tailscale-router failed to join the tailnet after ${max_attempts} attempts" >&2
 			exit 1`),
+			// a failed removal only warns so it never blocks tearing down the router;
+			// cleanup-stale-tailscale-router removes.
+			Delete: pulumi.String(`set -euo pipefail
+			: "${TAILSCALE_API_KEY:?TAILSCALE_API_KEY must be set to remove the tailscale router}"
+			device_id="$(printf '%s' "${PULUMI_COMMAND_STDOUT:-}" | tr -d '[:space:]')"
+			if [ -z "$device_id" ]; then
+				echo "no tailscale-router device id recorded, nothing to remove" >&2
+				exit 0
+			fi
+			status="$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -u "${TAILSCALE_API_KEY}:" \
+				"https://api.tailscale.com/api/v2/device/${device_id}" || echo 000)"
+			case "$status" in
+				200) echo "removed tailscale-router device ${device_id} from the tailnet" >&2 ;;
+				404) echo "tailscale-router device ${device_id} already removed" >&2 ;;
+				*) echo "warning: removing tailscale-router device ${device_id} returned http ${status}" >&2 ;;
+			esac`),
 			Interpreter: pulumi.StringArray{
 				pulumi.String("/bin/bash"),
 				pulumi.String("-c"),
