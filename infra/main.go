@@ -856,7 +856,7 @@ func main() {
 			Create: pulumi.String(`set -euo pipefail
 			: "${TAILSCALE_API_KEY:?TAILSCALE_API_KEY must be set to verify the tailscale router}"
 			max_attempts=10
-			delay=15
+			delay=5
 			for attempt in $(seq 1 "$max_attempts"); do
 				connected="$(curl -fsS -u "${TAILSCALE_API_KEY}:" \
 					"https://api.tailscale.com/api/v2/tailnet/-/devices?fields=all" \
