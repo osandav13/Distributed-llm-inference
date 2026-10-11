@@ -76,7 +76,7 @@ spec:
   kubelet:
     flags:
       - --node-ip=${NODE_IP}
-      - --node-labels=node.kubernetes.io/accelerator=nvidia,llm-inference
+      - --node-labels=node.kubernetes.io/accelerator=nvidia,llm-inference=gpu-node
 EOF
 chmod 600 /etc/eks/nodeConfig.yaml
 
