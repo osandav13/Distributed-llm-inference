@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"os/signal"
 	"slices"
 	"strconv"
@@ -61,6 +62,80 @@ func provision(ctx context.Context, client *massedComputeClient, opts options) e
 	return nil
 }
 
+// node config
+
+type nodeConfigValues struct {
+	clusterName           string
+	awsRegion             string
+	k8sVersion            string
+	remoteNodeNetworkCidr string
+	productName           string
+	imageName             string
+	regionName            string
+	activationID          string
+	activationCode        string
+	tailscaleAuthKey      string
+}
+
+func readNodeConfig(ctx context.Context, stackName string) (nodeConfigValues, error) {
+	var nodeConfig nodeConfigValues
+	var err error
+
+	requiredValues := []struct {
+		destination *string
+		pulumiArgs  []string
+	}{
+		{&nodeConfig.clusterName, []string{"stack", "output", "eksClusterName"}},
+		{&nodeConfig.awsRegion, []string{"config", "get", "aws:region"}},
+		{&nodeConfig.k8sVersion, []string{"config", "get", "eksVersion"}},
+		{&nodeConfig.remoteNodeNetworkCidr, []string{"config", "get", "remoteNodeNetworkCidr"}},
+		{&nodeConfig.productName, []string{"config", "get", "gpuNodeInstanceType"}},
+		{&nodeConfig.imageName, []string{"config", "get", "gpuNodeImage"}},
+	}
+	for _, value := range requiredValues {
+		if *value.destination, err = runCommand(ctx, "pulumi", append(value.pulumiArgs, "--stack", stackName)...); err != nil {
+			return nodeConfig, err
+		}
+	}
+
+	nodeConfig.regionName, err = runCommand(ctx, "pulumi", "config", "get", "massedComputeRegion", "--stack", stackName)
+	if err != nil || nodeConfig.regionName == "" {
+		nodeConfig.regionName = "any"
+	}
+
+	if nodeConfig.activationID, err = ssmParameter(ctx, nodeConfig.awsRegion, "/llm-inference/hybrid-gpu-node-activation-id"); err != nil {
+		return nodeConfig, err
+	}
+	activationCodeParameter := fmt.Sprintf("/llm-inference/hybrid-gpu-node-%s-activation-code", nodeConfig.activationID)
+	if nodeConfig.activationCode, err = ssmParameter(ctx, nodeConfig.awsRegion, activationCodeParameter); err != nil {
+		return nodeConfig, err
+	}
+	if nodeConfig.tailscaleAuthKey, err = ssmParameter(ctx, nodeConfig.awsRegion, "/llm-inference/tailscale-authkey"); err != nil {
+		return nodeConfig, err
+	}
+	return nodeConfig, nil
+}
+
+func ssmParameter(ctx context.Context, awsRegion, parameterName string) (string, error) {
+	return runCommand(ctx, "aws", "ssm", "get-parameter",
+		"--name", parameterName,
+		"--with-decryption",
+		"--query", "Parameter.Value",
+		"--output", "text",
+		"--region", awsRegion)
+}
+
+func runCommand(ctx context.Context, program string, args ...string) (string, error) {
+	var stdout, stderr bytes.Buffer
+	command := exec.CommandContext(ctx, program, args...)
+	command.Stdout = &stdout
+	command.Stderr = &stderr
+	if err := command.Run(); err != nil {
+		return "", fmt.Errorf("%s %s: %w: %s", program, strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+	}
+	return strings.TrimSpace(stdout.String()), nil
+}
+
 // massed compute api client
 
 type massedComputeClient struct {
@@ -68,6 +143,8 @@ type massedComputeClient struct {
 	httpClient *http.Client
 }
 
+// stringOrNumber decodes fields the api returns as either a json string or number
+// (e.g. password, price_hr).
 type stringOrNumber string
 
 func (value *stringOrNumber) UnmarshalJSON(raw []byte) error {
@@ -196,6 +273,7 @@ func (client *massedComputeClient) ensureSSHKey(ctx context.Context, keyName, pu
 	return nil
 }
 
+// sameKeyMaterial compares the key type and body, ignoring the trailing comment.
 func sameKeyMaterial(firstKey, secondKey string) bool {
 	firstFields, secondFields := strings.Fields(firstKey), strings.Fields(secondKey)
 	return len(firstFields) >= 2 && len(secondFields) >= 2 &&
@@ -225,7 +303,8 @@ func (client *massedComputeClient) getInstance(ctx context.Context, instanceUUID
 	return &response.RunningInstance, nil
 }
 
-// findInstanceByName returns the non-terminated instance with the given name
+// findInstanceByName returns the non-terminated instance with the given name so
+// re-running the program after `pulumi up` does not launch a second instance.
 func (client *massedComputeClient) findInstanceByName(ctx context.Context, instanceName string) (*instanceDetails, error) {
 	var response struct {
 		RunningInstances []instanceDetails `json:"runningInstances"`
