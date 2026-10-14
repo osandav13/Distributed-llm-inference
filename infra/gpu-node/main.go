@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -23,14 +25,18 @@ import (
 
 const (
 	massedComputeBaseURL = "https://vm.massedcompute.com/api/v1"
+	remoteScriptPath     = "/tmp/hybrid-gpu-node-bootstrap.sh"
 )
 
 type options struct {
-	stack         string
-	instanceName  string
-	sshPrivateKey string
-	sshKeyName    string
-	bootTimeout   time.Duration
+	stack           string
+	instanceName    string
+	sshPrivateKey   string
+	sshKeyName      string
+	sshUser         string
+	bootstrapScript string
+	bootTimeout     time.Duration
+	skipBootstrap   bool
 }
 
 func main() {
@@ -41,7 +47,10 @@ func main() {
 	flag.StringVar(&opts.instanceName, "name", "hybrid-gpu-node", "instance name, also used as tailscale hostname")
 	flag.StringVar(&opts.sshPrivateKey, "ssh-private-key", filepath.Join(homeDir, ".ssh", "id_ed25519"), "private key used to ssh into the instance; <path>.pub is registered with massed compute")
 	flag.StringVar(&opts.sshKeyName, "ssh-key-name", "llm-inference", "name of the ssh key registered with massed compute")
+	flag.StringVar(&opts.sshUser, "ssh-user", "", "override the ssh username returned by the api")
+	flag.StringVar(&opts.bootstrapScript, "bootstrap-script", "scripts/hybrid-gpu-node-bootstrap.sh", "bootstrap script template run on the instance over ssh")
 	flag.DurationVar(&opts.bootTimeout, "wait", 30*time.Minute, "how long to wait for the instance to boot and accept ssh")
+	flag.BoolVar(&opts.skipBootstrap, "skip-bootstrap", false, "only provision the instance, do not run the bootstrap script")
 	flag.Parse()
 
 	apiKey := os.Getenv("MASSED_COMPUTE_API_KEY")
@@ -87,7 +96,25 @@ func provision(ctx context.Context, client *massedComputeClient, opts options) e
 	if err != nil {
 		return err
 	}
+	if opts.sshUser != "" {
+		instance.Username = opts.sshUser
+	}
 	log.Printf("instance %s booted: ssh %s@%s", instance.UUID, instance.Username, instance.IP)
+
+	if opts.skipBootstrap {
+		return nil
+	}
+
+	bootstrapScript, err := renderBootstrapScript(opts, nodeConfig)
+	if err != nil {
+		return err
+	}
+
+	remote := sshTarget{user: instance.Username, host: instance.IP, privateKey: opts.sshPrivateKey}
+	if err := runBootstrap(ctx, bootCtx, remote, bootstrapScript, string(instance.Password)); err != nil {
+		return err
+	}
+	log.Printf("instance %s bootstrapped; it should appear in `kubectl get nodes` shortly", instance.UUID)
 	return nil
 }
 
@@ -147,6 +174,71 @@ func waitForBoot(ctx context.Context, client *massedComputeClient, instanceUUID 
 		case <-ticker.C:
 		}
 	}
+}
+
+// ssh
+
+type sshTarget struct {
+	user       string
+	host       string
+	privateKey string
+}
+
+func (target sshTarget) command(ctx context.Context, remoteCommand string) *exec.Cmd {
+	return exec.CommandContext(ctx, "ssh",
+		"-i", target.privateKey,
+		"-o", "BatchMode=yes",
+		"-o", "StrictHostKeyChecking=accept-new",
+		"-o", "ConnectTimeout=10",
+		target.user+"@"+target.host,
+		remoteCommand)
+}
+
+// waitForSSH retries until sshd accepts our key; it usually lags os_booted.
+func waitForSSH(ctx context.Context, target sshTarget) error {
+	sshAddress := net.JoinHostPort(target.host, "22")
+	for attempt := 1; ; attempt++ {
+		connection, dialErr := net.DialTimeout("tcp", sshAddress, 5*time.Second)
+		if dialErr == nil {
+			connection.Close()
+			output, sshErr := target.command(ctx, "true").CombinedOutput()
+			if sshErr == nil {
+				return nil
+			}
+			log.Printf("ssh to %s not ready (attempt %d): %s", sshAddress, attempt, strings.TrimSpace(string(output)))
+		} else {
+			log.Printf("port 22 on %s not open yet (attempt %d)", target.host, attempt)
+		}
+
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("waiting for ssh on %s: %w", sshAddress, ctx.Err())
+		case <-time.After(10 * time.Second):
+		}
+	}
+}
+
+// runBootstrap waits for ssh, uploads the rendered script over ssh
+func runBootstrap(ctx, waitCtx context.Context, target sshTarget, script, sudoPassword string) error {
+	if err := waitForSSH(waitCtx, target); err != nil {
+		return err
+	}
+
+	upload := target.command(ctx, fmt.Sprintf("umask 077 && cat > %s", remoteScriptPath))
+	upload.Stdin = strings.NewReader(script)
+	if output, err := upload.CombinedOutput(); err != nil {
+		return fmt.Errorf("upload bootstrap script: %w: %s", err, strings.TrimSpace(string(output)))
+	}
+
+	execute := target.command(ctx, fmt.Sprintf(
+		`sudo -S -p '' bash %[1]s; exit_code=$?; rm -f %[1]s; exit $exit_code`, remoteScriptPath))
+	execute.Stdin = strings.NewReader(sudoPassword + "\n")
+	execute.Stdout = os.Stdout
+	execute.Stderr = os.Stderr
+	if err := execute.Run(); err != nil {
+		return fmt.Errorf("run bootstrap script: %w", err)
+	}
+	return nil
 }
 
 // node config
@@ -221,6 +313,31 @@ func runCommand(ctx context.Context, program string, args ...string) (string, er
 		return "", fmt.Errorf("%s %s: %w: %s", program, strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
 	}
 	return strings.TrimSpace(stdout.String()), nil
+}
+
+func renderBootstrapScript(opts options, nodeConfig nodeConfigValues) (string, error) {
+	scriptTemplate, err := os.ReadFile(opts.bootstrapScript)
+	if err != nil {
+		return "", err
+	}
+
+	nodeCidr, err := netip.ParsePrefix(nodeConfig.remoteNodeNetworkCidr)
+	if err != nil {
+		return "", fmt.Errorf("parse remoteNodeNetworkCidr: %w", err)
+	}
+
+	replacer := strings.NewReplacer(
+		"__TAILSCALE_AUTH_KEY__", nodeConfig.tailscaleAuthKey,
+		"__NODE_HOSTNAME__", opts.instanceName,
+		"__NODE_IP__", nodeCidr.Addr().String(),
+		"__NODE_CIDR__", nodeCidr.String(),
+		"__CLUSTER_NAME__", nodeConfig.clusterName,
+		"__AWS_REGION__", nodeConfig.awsRegion,
+		"__K8S_VERSION__", nodeConfig.k8sVersion,
+		"__SSM_ACTIVATION_ID__", nodeConfig.activationID,
+		"__SSM_ACTIVATION_CODE__", nodeConfig.activationCode,
+	)
+	return replacer.Replace(string(scriptTemplate)), nil
 }
 
 // massed compute api client
