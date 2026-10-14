@@ -1,3 +1,11 @@
+// provisions or terminates a GPU instance and bootstraps it over ssh so it joins
+// the EKS cluster created by pulumi as a hybrid node.
+//
+// The gpu product and os image come from pulumi config:
+//
+//	pulumi config set gpuNodeInstanceType gpu_1x_l40
+//	pulumi config set gpuNodeImage <image name or id>
+//	pulumi config set massedComputeRegion any                  # optional
 package main
 
 import (
@@ -37,6 +45,7 @@ type options struct {
 	bootstrapScript string
 	bootTimeout     time.Duration
 	skipBootstrap   bool
+	destroy         bool
 }
 
 func main() {
@@ -51,6 +60,7 @@ func main() {
 	flag.StringVar(&opts.bootstrapScript, "bootstrap-script", "scripts/hybrid-gpu-node-bootstrap.sh", "bootstrap script template run on the instance over ssh")
 	flag.DurationVar(&opts.bootTimeout, "wait", 30*time.Minute, "how long to wait for the instance to boot and accept ssh")
 	flag.BoolVar(&opts.skipBootstrap, "skip-bootstrap", false, "only provision the instance, do not run the bootstrap script")
+	flag.BoolVar(&opts.destroy, "destroy", false, "terminate the instance instead of creating it")
 	flag.Parse()
 
 	apiKey := os.Getenv("MASSED_COMPUTE_API_KEY")
@@ -63,7 +73,13 @@ func main() {
 
 	client := &massedComputeClient{apiKey: apiKey, httpClient: &http.Client{Timeout: 60 * time.Second}}
 
-	if err := provision(ctx, client, opts); err != nil {
+	var err error
+	if opts.destroy {
+		err = destroy(ctx, client, opts)
+	} else {
+		err = provision(ctx, client, opts)
+	}
+	if err != nil {
 		log.Fatal(err)
 	}
 }
@@ -150,6 +166,22 @@ func launch(ctx context.Context, client *massedComputeClient, opts options, node
 	return instanceUUID, nil
 }
 
+func destroy(ctx context.Context, client *massedComputeClient, opts options) error {
+	instance, err := client.findInstanceByName(ctx, opts.instanceName)
+	if err != nil {
+		return err
+	}
+	if instance == nil {
+		log.Printf("no instance named %q, nothing to terminate", opts.instanceName)
+		return nil
+	}
+	if err := client.terminateInstance(ctx, instance.UUID); err != nil {
+		return err
+	}
+	log.Printf("terminated instance %s; remember to `kubectl delete node` the hybrid node", instance.UUID)
+	return nil
+}
+
 // waitForBoot polls the instance until it has an ip and the os reports booted.
 func waitForBoot(ctx context.Context, client *massedComputeClient, instanceUUID string) (*instanceDetails, error) {
 	ticker := time.NewTicker(15 * time.Second)
@@ -218,7 +250,9 @@ func waitForSSH(ctx context.Context, target sshTarget) error {
 	}
 }
 
-// runBootstrap waits for ssh, uploads the rendered script over ssh
+// runBootstrap waits for ssh, uploads the rendered script over ssh stdin (it
+// contains secrets, so it never touches the command line) and runs it with sudo.
+// waitCtx only bounds the wait for ssh, the script itself runs under ctx.
 func runBootstrap(ctx, waitCtx context.Context, target sshTarget, script, sudoPassword string) error {
 	if err := waitForSSH(waitCtx, target); err != nil {
 		return err
@@ -230,6 +264,7 @@ func runBootstrap(ctx, waitCtx context.Context, target sshTarget, script, sudoPa
 		return fmt.Errorf("upload bootstrap script: %w: %s", err, strings.TrimSpace(string(output)))
 	}
 
+	// sudo -S reads the password from stdin when one is required and ignores it otherwise.
 	execute := target.command(ctx, fmt.Sprintf(
 		`sudo -S -p '' bash %[1]s; exit_code=$?; rm -f %[1]s; exit $exit_code`, remoteScriptPath))
 	execute.Stdin = strings.NewReader(sudoPassword + "\n")
