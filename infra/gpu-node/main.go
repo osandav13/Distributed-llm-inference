@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,14 +26,22 @@ const (
 )
 
 type options struct {
-	stack        string
-	instanceName string
+	stack         string
+	instanceName  string
+	sshPrivateKey string
+	sshKeyName    string
+	bootTimeout   time.Duration
 }
 
 func main() {
+	homeDir, _ := os.UserHomeDir()
+
 	var opts options
 	flag.StringVar(&opts.stack, "stack", "dev", "pulumi stack to read outputs/config from")
 	flag.StringVar(&opts.instanceName, "name", "hybrid-gpu-node", "instance name, also used as tailscale hostname")
+	flag.StringVar(&opts.sshPrivateKey, "ssh-private-key", filepath.Join(homeDir, ".ssh", "id_ed25519"), "private key used to ssh into the instance; <path>.pub is registered with massed compute")
+	flag.StringVar(&opts.sshKeyName, "ssh-key-name", "llm-inference", "name of the ssh key registered with massed compute")
+	flag.DurationVar(&opts.bootTimeout, "wait", 30*time.Minute, "how long to wait for the instance to boot and accept ssh")
 	flag.Parse()
 
 	apiKey := os.Getenv("MASSED_COMPUTE_API_KEY")
@@ -51,6 +60,11 @@ func main() {
 }
 
 func provision(ctx context.Context, client *massedComputeClient, opts options) error {
+	nodeConfig, err := readNodeConfig(ctx, opts.stack)
+	if err != nil {
+		return err
+	}
+
 	instance, err := client.findInstanceByName(ctx, opts.instanceName)
 	if err != nil {
 		return err
@@ -58,8 +72,81 @@ func provision(ctx context.Context, client *massedComputeClient, opts options) e
 
 	if instance != nil {
 		log.Printf("instance %q already exists (uuid=%s, status=%s), skipping launch", opts.instanceName, instance.UUID, instance.Status)
+	} else {
+		instanceUUID, err := launch(ctx, client, opts, nodeConfig)
+		if err != nil {
+			return err
+		}
+		instance = &instanceDetails{UUID: instanceUUID}
 	}
+
+	bootCtx, cancelBoot := context.WithTimeout(ctx, opts.bootTimeout)
+	defer cancelBoot()
+
+	instance, err = waitForBoot(bootCtx, client, instance.UUID)
+	if err != nil {
+		return err
+	}
+	log.Printf("instance %s booted: ssh %s@%s", instance.UUID, instance.Username, instance.IP)
 	return nil
+}
+
+func launch(ctx context.Context, client *massedComputeClient, opts options, nodeConfig nodeConfigValues) (string, error) {
+	if err := client.ensureProductAvailable(ctx, nodeConfig.productName); err != nil {
+		return "", err
+	}
+
+	imageID, err := client.resolveImageID(ctx, nodeConfig.imageName)
+	if err != nil {
+		return "", err
+	}
+
+	publicKey, err := os.ReadFile(opts.sshPrivateKey + ".pub")
+	if err != nil {
+		return "", fmt.Errorf("read ssh public key: %w", err)
+	}
+	if err := client.ensureSSHKey(ctx, opts.sshKeyName, strings.TrimSpace(string(publicKey))); err != nil {
+		return "", err
+	}
+
+	instanceUUID, err := client.launchInstance(ctx, launchRequest{
+		ImageID:      imageID,
+		ProductName:  nodeConfig.productName,
+		RegionName:   nodeConfig.regionName,
+		InstanceName: opts.instanceName,
+		SSHKeys:      []string{opts.sshKeyName},
+	})
+	if err != nil {
+		return "", err
+	}
+	log.Printf("launched instance %s (%s, image %d, region %s)", instanceUUID, nodeConfig.productName, imageID, nodeConfig.regionName)
+	return instanceUUID, nil
+}
+
+// waitForBoot polls the instance until it has an ip and the os reports booted.
+func waitForBoot(ctx context.Context, client *massedComputeClient, instanceUUID string) (*instanceDetails, error) {
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		instance, err := client.getInstance(ctx, instanceUUID)
+		if err != nil {
+			return nil, err
+		}
+		if instance.Status == "terminated" {
+			return nil, fmt.Errorf("instance %s was terminated while waiting for boot", instanceUUID)
+		}
+		if instance.IP != "" && instance.OSBooted == 1 {
+			return instance, nil
+		}
+		log.Printf("instance %s status=%s os_booted=%d ip=%q, waiting", instanceUUID, instance.Status, instance.OSBooted, instance.IP)
+
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("waiting for instance %s to boot: %w", instanceUUID, ctx.Err())
+		case <-ticker.C:
+		}
+	}
 }
 
 // node config
