@@ -69,7 +69,9 @@ jobs:
           cluster_name="$(pulumi stack output eksClusterName --stack "$STACK")"
           test -n "$cluster_name"
           aws eks update-kubeconfig --name "$cluster_name" --region ${{ vars.AWS_REGION }}
-          kubectl wait --for=condition=Ready nodes --all --timeout=10m
+          # the hybrid gpu node joins concurrently and is NotReady while it bootstraps,
+          # so only wait on the managed node group
+          kubectl wait --for=condition=Ready nodes -l 'llm-inference!=gpu-node' --timeout=10m
 
       - name: Deploy Argo CD
         run: |
