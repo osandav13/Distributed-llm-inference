@@ -300,9 +300,9 @@ func readNodeConfig(ctx context.Context, stackName string) (nodeConfigValues, er
 		pulumiArgs  []string
 	}{
 		{&nodeConfig.clusterName, []string{"stack", "output", "eksClusterName"}},
-		{&nodeConfig.awsRegion, []string{"config", "get", "aws:region"}},
-		{&nodeConfig.k8sVersion, []string{"config", "get", "eksVersion"}},
-		{&nodeConfig.remoteNodeNetworkCidr, []string{"config", "get", "remoteNodeNetworkCidr"}},
+		{&nodeConfig.awsRegion, []string{"stack", "output", "awsRegion"}},
+		{&nodeConfig.k8sVersion, []string{"stack", "output", "eksVersion"}},
+		{&nodeConfig.remoteNodeNetworkCidr, []string{"stack", "output", "remoteNodeNetworkCidr"}},
 		{&nodeConfig.productName, []string{"config", "get", "gpuNodeInstanceType"}},
 		{&nodeConfig.imageName, []string{"config", "get", "gpuNodeImage"}},
 	}

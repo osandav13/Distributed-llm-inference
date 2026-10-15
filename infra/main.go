@@ -930,6 +930,9 @@ func main() {
 		ctx.Export("eksClusterId", eksCluster.ID())
 		ctx.Export("eksClusterName", eksCluster.Name)
 		ctx.Export("eksNodeGroupId", eksNodeGroup.ID())
+		ctx.Export("awsRegion", pulumi.String(awsRegion))
+		ctx.Export("eksVersion", eksCluster.Version)
+		ctx.Export("remoteNodeNetworkCidr", pulumi.String(remoteNodeNetworkCidr))
 		//ctx.Export("nodeSgId", nodeSG.ID())
 		return nil
 	})
