@@ -1,0 +1,37 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gpu-operator
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://helm.ngc.nvidia.com/nvidia
+    chart: gpu-operator
+    targetRevision: v26.7.2
+    helm:
+      values: |
+        driver:
+          enabled: false
+        toolkit:
+          enabled: true
+        operator:
+          nodeSelector:
+            eks.amazonaws.com/nodegroup: inference-control-plane-node-group
+        node-feature-discovery:
+          master:
+            nodeSelector:
+              eks.amazonaws.com/nodegroup: inference-control-plane-node-group
+          gc:
+            nodeSelector:
+              eks.amazonaws.com/nodegroup: inference-control-plane-node-group
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gpu-operator
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
