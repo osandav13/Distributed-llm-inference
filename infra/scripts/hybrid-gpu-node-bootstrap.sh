@@ -77,6 +77,7 @@ spec:
     flags:
       - --node-ip=${NODE_IP}
       - --node-labels=node.kubernetes.io/accelerator=nvidia,llm-inference=gpu-node
+      - --register-with-taints=nvidia.com/gpu=present:NoSchedule
 EOF
 chmod 600 /etc/eks/nodeConfig.yaml
 
