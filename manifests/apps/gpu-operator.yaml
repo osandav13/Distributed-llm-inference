@@ -15,6 +15,8 @@ spec:
           enabled: false
         toolkit:
           enabled: true
+        dcgmExporter:
+          enabled: true
         operator:
           nodeSelector:
             eks.amazonaws.com/nodegroup: inference-control-plane-node-group
