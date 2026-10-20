@@ -11,3 +11,4 @@ config:
   infra:ciliumVersion: "1.20.0-1"
   infra:gpuNodeInstanceType: gpu_1x_6000_ada
   infra:gpuNodeImage: 42 #Ubuntu Server 22 Server - Bare
+  infra:nvidiaGPUDriverBranch: 580 #https://docs.nvidia.com/datacenter/tesla/drivers/latest/supported-drivers-and-cuda-toolkit-versions.html
