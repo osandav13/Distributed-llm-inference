@@ -83,3 +83,94 @@ KERNEL_SERIES="$(cut -d. -f1,2 <<<"${RUNNING_KERNEL}")"
 if [ "${KERNEL_FLAVOUR}" != "generic" ]; then
   fail "can't update the '${KERNEL_FLAVOUR}' kernel flavour (${RUNNING_KERNEL}), only generic and hwe kernels are supported"
 fi
+
+cat > "${UNATTENDED_UPGRADES_CONF}" <<'EOF'
+// managed by hybrid-gpu-node: kernel and nvidia driver are upgraded by
+// rerunning the node pipeline, never by unattended-upgrades
+Unattended-Upgrade::Package-Blacklist {
+  "linux-";
+  "nvidia-";
+  "libnvidia-";
+};
+EOF
+
+retry "${APT_GET[@]}" update
+
+# identifying between ga generic kernel from hwe generic kernel
+GA_KERNEL_IMAGE="$(apt-cache depends linux-image-generic | awk '$1 == "Depends:" && $2 ~ /^linux-image-[0-9]/ && !found++ {print $2}')"
+[ -n "${GA_KERNEL_IMAGE}" ] || fail "could not resolve the ga kernel linux-image-generic points at"
+GA_KERNEL_SERIES="$(cut -d. -f1,2 <<<"${GA_KERNEL_IMAGE#linux-image-}")"
+if [ "${KERNEL_SERIES}" = "${GA_KERNEL_SERIES}" ]; then
+  KERNEL_TRACK="generic"
+else
+  KERNEL_TRACK="generic-hwe-${UBUNTU_VERSION}"
+fi
+echo "kernel flavour ${KERNEL_FLAVOUR}, series ${KERNEL_SERIES} (ga series ${GA_KERNEL_SERIES}), track ${KERNEL_TRACK}"
+
+# the modules metapackage depends on the newest kernel abi that has prebuilt nvidia modules
+MODULES_METAPACKAGE="linux-modules-nvidia-${NVIDIA_DRIVER_BRANCH}-server-open-${KERNEL_TRACK}"
+package_available "${MODULES_METAPACKAGE}" ||
+  fail "${MODULES_METAPACKAGE} not found for ubuntu ${UBUNTU_VERSION}; check driver branch ${NVIDIA_DRIVER_BRANCH} supports this release and that the restricted component and ${VERSION_CODENAME}-updates are enabled"
+
+MODULES_PACKAGE_PREFIX="linux-modules-nvidia-${NVIDIA_DRIVER_BRANCH}-server-open-"
+MODULES_PACKAGE="$(apt-cache depends "${MODULES_METAPACKAGE}" |
+  awk -v prefix="${MODULES_PACKAGE_PREFIX}" '$1 == "Depends:" && index($2, prefix) == 1 && substr($2, length(prefix) + 1) ~ /^[0-9]/ && !found++ {print $2}')"
+[ -n "${MODULES_PACKAGE}" ] || fail "could not resolve the kernel specific package that ${MODULES_METAPACKAGE} depends on"
+TARGET_KERNEL="${MODULES_PACKAGE#"${MODULES_PACKAGE_PREFIX}"}"
+
+# the prebuilt modules are pinned to one driver release through nvidia-kernel-common-<branch>... (>= version)
+MODULES_DEPENDS="$(apt-cache show --no-all-versions "${MODULES_PACKAGE}" | sed -n 's/^Depends: //p')"
+KERNEL_COMMON_PACKAGE="$(grep -oP "nvidia-kernel-common-${NVIDIA_DRIVER_BRANCH}[a-z-]*(?= \(>=)" <<<"${MODULES_DEPENDS}" | head -n1 || true)"
+MODULES_DRIVER_VERSION="$(grep -oP "nvidia-kernel-common-${NVIDIA_DRIVER_BRANCH}[a-z-]* \(>= \K[^)]+" <<<"${MODULES_DEPENDS}" | head -n1 || true)"
+[ -n "${MODULES_DRIVER_VERSION}" ] || fail "could not read the driver version ${MODULES_PACKAGE} was built against"
+NVIDIA_DRIVER_VERSION="$(upstream_version "${MODULES_DRIVER_VERSION}")"
+
+# the userspace packages must be the same release as the prebuilt kernel modules, 
+# to avoid nvidia-smi fails with a version mismatch
+HEADLESS_PACKAGE="nvidia-headless-no-dkms-${NVIDIA_DRIVER_BRANCH}-server-open"
+UTILS_PACKAGE="nvidia-utils-${NVIDIA_DRIVER_BRANCH}-server"
+for userspace_package in "${HEADLESS_PACKAGE}" "${UTILS_PACKAGE}" \
+  ${KERNEL_COMMON_PACKAGE:+"${KERNEL_COMMON_PACKAGE}"}; do
+  userspace_candidate="$(candidate_version "${userspace_package}")"
+  if [ -z "${userspace_candidate}" ] || [ "${userspace_candidate}" = "(none)" ]; then
+    fail "${userspace_package} is not available for ubuntu ${UBUNTU_VERSION}"
+  fi
+  if [ "$(upstream_version "${userspace_candidate}")" != "${NVIDIA_DRIVER_VERSION}" ]; then
+    fail "${userspace_package} candidate ${userspace_candidate} does not match driver ${NVIDIA_DRIVER_VERSION} prebuilt for kernel ${TARGET_KERNEL}; the archive is probably mid update, retry later"
+  fi
+done
+
+HEADLESS_VERSION="$(candidate_version "${HEADLESS_PACKAGE}")"
+UTILS_VERSION="$(candidate_version "${UTILS_PACKAGE}")"
+
+echo "newest driver for branch ${NVIDIA_DRIVER_BRANCH}: ${NVIDIA_DRIVER_VERSION}, prebuilt for kernel ${TARGET_KERNEL} (${MODULES_PACKAGE})"
+
+KERNEL_PACKAGES=("linux-image-${TARGET_KERNEL}")
+if package_available "linux-modules-extra-${TARGET_KERNEL}"; then
+  KERNEL_PACKAGES+=("linux-modules-extra-${TARGET_KERNEL}")
+fi
+for kernel_package in "${KERNEL_PACKAGES[@]}"; do
+  package_available "${kernel_package}" || fail "${kernel_package} is not available"
+done
+
+ALL_KERNEL_METAPACKAGES=()
+for track in "generic" "generic-hwe-${UBUNTU_VERSION}"; do
+  ALL_KERNEL_METAPACKAGES+=("linux-${track}" "linux-image-${track}" "linux-headers-${track}")
+done
+
+TRACK_METAPACKAGES=("linux-${KERNEL_TRACK}" "linux-image-${KERNEL_TRACK}" "linux-headers-${KERNEL_TRACK}")
+if apt-cache depends "linux-image-${KERNEL_TRACK}" | awk '$1 == "Depends:" {print $2}' | grep -xF "linux-image-${TARGET_KERNEL}" >/dev/null; then
+  for kernel_metapackage in "${TRACK_METAPACKAGES[@]}"; do
+    if package_installed "${kernel_metapackage}"; then
+      KERNEL_PACKAGES+=("${kernel_metapackage}")
+    fi
+  done
+else
+  echo "linux-image-${KERNEL_TRACK} does not point at ${TARGET_KERNEL} yet, leaving the kernel metapackages where they are"
+fi
+
+# installing the new kernal update holding anything unplanned
+echo "installing ${KERNEL_PACKAGES[*]}"
+apt-mark unhold "${ALL_KERNEL_METAPACKAGES[@]}" "linux-image-${TARGET_KERNEL}" "linux-modules-extra-${TARGET_KERNEL}" >/dev/null 2>&1 || true
+retry apt_install "${KERNEL_PACKAGES[@]}"
+
