@@ -174,3 +174,55 @@ echo "installing ${KERNEL_PACKAGES[*]}"
 apt-mark unhold "${ALL_KERNEL_METAPACKAGES[@]}" "linux-image-${TARGET_KERNEL}" "linux-modules-extra-${TARGET_KERNEL}" >/dev/null 2>&1 || true
 retry apt_install "${KERNEL_PACKAGES[@]}"
 
+
+# boot safty check. most of the time not needed.
+if [ ! -s "/boot/initrd.img-${TARGET_KERNEL}" ] && command -v update-initramfs >/dev/null; then
+  update-initramfs -c -k "${TARGET_KERNEL}"
+fi
+[ -s "/boot/initrd.img-${TARGET_KERNEL}" ] ||
+  fail "no initrd was generated for ${TARGET_KERNEL} (is initramfs-tools installed?), the node would not boot"
+
+# freeze the target kernel and every installed kernel metapackage
+HOLD_PACKAGES=()
+for kernel_package in "linux-image-${TARGET_KERNEL}" "linux-modules-extra-${TARGET_KERNEL}" "${ALL_KERNEL_METAPACKAGES[@]}"; do
+  if package_installed "${kernel_package}"; then
+    HOLD_PACKAGES+=("${kernel_package}")
+  fi
+done
+apt-mark hold "${HOLD_PACKAGES[@]}"
+
+# pinning grub to the target kernel.
+NEWEST_KERNEL="$(linux-version list | linux-version sort | tail -n1)"
+rm -f "${GRUB_OVERRIDE}"
+if [ "${NEWEST_KERNEL}" != "${TARGET_KERNEL}" ]; then
+  echo "newer kernel ${NEWEST_KERNEL} is installed, pinning grub to ${TARGET_KERNEL}"
+  update-grub
+  entry_id="$(grep -oP "^\s*menuentry '[^']*\Q${TARGET_KERNEL}\E'.*\\\$menuentry_id_option '\K[^']+" /boot/grub/grub.cfg | head -n1 || true)"
+  [ -n "${entry_id}" ] || fail "could not find the grub entry for ${TARGET_KERNEL}"
+  submenu_id="$(grep -oP "^submenu 'Advanced options for [^']*'.*\\\$menuentry_id_option '\K[^']+" /boot/grub/grub.cfg | head -n1 || true)"
+  mkdir -p "$(dirname "${GRUB_OVERRIDE}")"
+  echo "GRUB_DEFAULT=\"${submenu_id:+${submenu_id}>}${entry_id}\"" > "${GRUB_OVERRIDE}"
+fi
+update-grub
+
+# state file
+mkdir -p "$(dirname "${STATE_FILE}")"
+cat > "${STATE_FILE}.tmp" <<EOF
+UBUNTU_VERSION=${UBUNTU_VERSION}
+KERNEL_TRACK=${KERNEL_TRACK}
+TARGET_KERNEL=${TARGET_KERNEL}
+NVIDIA_DRIVER_BRANCH=${NVIDIA_DRIVER_BRANCH}
+NVIDIA_DRIVER_VERSION=${NVIDIA_DRIVER_VERSION}
+NVIDIA_MODULES_PACKAGE=${MODULES_PACKAGE}
+NVIDIA_HEADLESS_PACKAGE=${HEADLESS_PACKAGE}
+NVIDIA_HEADLESS_VERSION=${HEADLESS_VERSION}
+NVIDIA_UTILS_PACKAGE=${UTILS_PACKAGE}
+NVIDIA_UTILS_VERSION=${UTILS_VERSION}
+EOF
+mv "${STATE_FILE}.tmp" "${STATE_FILE}"
+
+if [ "${RUNNING_KERNEL}" = "${TARGET_KERNEL}" ]; then
+  echo "already running kernel ${TARGET_KERNEL}"
+else
+  echo "kernel ${TARGET_KERNEL} installed, the driver stage reboots into it"
+fi
