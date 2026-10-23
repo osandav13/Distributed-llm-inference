@@ -857,7 +857,7 @@ func main() {
 		verifyTailscaleRouter, err := local.NewCommand(ctx, "verify-tailscale-router", &local.CommandArgs{
 			Create: pulumi.String(`set -euo pipefail
 			: "${TAILSCALE_API_KEY:?TAILSCALE_API_KEY must be set to verify the tailscale router}"
-			max_attempts=10
+			max_attempts=8
 			delay=5
 			for attempt in $(seq 1 "$max_attempts"); do
 				device_id="$(curl -fsS -u "${TAILSCALE_API_KEY}:" \
