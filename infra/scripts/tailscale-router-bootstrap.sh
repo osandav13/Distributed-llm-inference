@@ -7,6 +7,16 @@ ADVERTISED_ROUTES="__ADVERTISED_ROUTES__"
 MAX_INSTALL_ATTEMPTS=5
 INSTALL_BACKOFF_SECONDS=5
 
+# t3.nano has 512MB ram, which is sometime not enough
+# creating a swapfile before running the tailscale install to prevent OOM-kill issue.
+if ! swapon --show | grep -q /swapfile; then
+  sudo dd if=/dev/zero of=/swapfile bs=1M count=1024
+  sudo chmod 600 /swapfile
+  sudo mkswap /swapfile
+  sudo swapon /swapfile
+  echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+fi
+
 # install tailscale with retries and exponential backoff
 attempt=1
 until curl -fsSL https://tailscale.com/install.sh | sh; do
