@@ -62,7 +62,7 @@ func main() {
 	flag.StringVar(&opts.stack, "stack", "dev", "pulumi stack to read outputs/config from")
 	flag.StringVar(&opts.instanceName, "name", "hybrid-gpu-node", "instance name, also used as tailscale hostname")
 	flag.StringVar(&opts.sshPrivateKey, "ssh-private-key", filepath.Join(homeDir, ".ssh", "id_ed25519"), "private key used to ssh into the instance; <path>.pub is registered with massed compute")
-	flag.StringVar(&opts.sshKeyName, "ssh-key-name", "llm-inference", "name of the ssh key registered with massed compute")
+	flag.StringVar(&opts.sshKeyName, "ssh-key-name", "llm inference", "name of the ssh key registered with massed compute")
 	flag.StringVar(&opts.sshUser, "ssh-user", "", "override the ssh username returned by the api")
 	flag.StringVar(&opts.kernelUpdateScript, "kernel-update-script", "scripts/hybrid-gpu-node-kernel-update.sh", "script run on the instance over ssh to move it onto the kernel the nvidia driver is prebuilt for")
 	flag.StringVar(&opts.driverInstallScript, "driver-install-script", "scripts/hybrid-gpu-node-driver-install.sh", "script run on the instance over ssh after the kernel update to install the nvidia driver and reboot")
