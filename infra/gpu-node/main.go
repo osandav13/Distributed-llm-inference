@@ -1,10 +1,14 @@
 // provisions or terminates a GPU instance and bootstraps it over ssh so it joins
-// the EKS cluster created by pulumi as a hybrid node.
+// the EKS cluster created by pulumi as a hybrid node. Before bootstrapping, the
+// kernel is moved onto the version the nvidia driver branch ships prebuilt
+// modules for, the matching driver is installed and the instance is rebooted
+// into that kernel.
 //
-// The gpu product and os image come from pulumi config:
+// The gpu product, os image and driver branch come from pulumi config:
 //
 //	pulumi config set gpuNodeInstanceType gpu_1x_l40
 //	pulumi config set gpuNodeImage <image name or id>
+//	pulumi config set nvidiaGPUDriverBranch 580
 //	pulumi config set massedComputeRegion any                  # optional
 package main
 
@@ -33,19 +37,22 @@ import (
 
 const (
 	massedComputeBaseURL = "https://vm.massedcompute.com/api/v1"
-	remoteScriptPath     = "/tmp/hybrid-gpu-node-bootstrap.sh"
+	remoteScriptDir      = "/tmp"
+	driverRebootExitCode = 100
 )
 
 type options struct {
-	stack           string
-	instanceName    string
-	sshPrivateKey   string
-	sshKeyName      string
-	sshUser         string
-	bootstrapScript string
-	bootTimeout     time.Duration
-	skipBootstrap   bool
-	destroy         bool
+	stack               string
+	instanceName        string
+	sshPrivateKey       string
+	sshKeyName          string
+	sshUser             string
+	kernelUpdateScript  string
+	driverInstallScript string
+	bootstrapScript     string
+	bootTimeout         time.Duration
+	skipBootstrap       bool
+	destroy             bool
 }
 
 func main() {
@@ -57,6 +64,8 @@ func main() {
 	flag.StringVar(&opts.sshPrivateKey, "ssh-private-key", filepath.Join(homeDir, ".ssh", "id_ed25519"), "private key used to ssh into the instance; <path>.pub is registered with massed compute")
 	flag.StringVar(&opts.sshKeyName, "ssh-key-name", "llm-inference", "name of the ssh key registered with massed compute")
 	flag.StringVar(&opts.sshUser, "ssh-user", "", "override the ssh username returned by the api")
+	flag.StringVar(&opts.kernelUpdateScript, "kernel-update-script", "scripts/hybrid-gpu-node-kernel-update.sh", "script run on the instance over ssh to move it onto the kernel the nvidia driver is prebuilt for")
+	flag.StringVar(&opts.driverInstallScript, "driver-install-script", "scripts/hybrid-gpu-node-driver-install.sh", "script run on the instance over ssh after the kernel update to install the nvidia driver and reboot")
 	flag.StringVar(&opts.bootstrapScript, "bootstrap-script", "scripts/hybrid-gpu-node-bootstrap.sh", "bootstrap script template run on the instance over ssh")
 	flag.DurationVar(&opts.bootTimeout, "wait", 30*time.Minute, "how long to wait for the instance to boot and accept ssh")
 	flag.BoolVar(&opts.skipBootstrap, "skip-bootstrap", false, "only provision the instance, do not run the bootstrap script")
@@ -121,13 +130,29 @@ func provision(ctx context.Context, client *massedComputeClient, opts options) e
 		return nil
 	}
 
-	bootstrapScript, err := renderBootstrapScript(opts, nodeConfig)
-	if err != nil {
+	remote := sshTarget{user: instance.Username, host: instance.IP, privateKey: opts.sshPrivateKey}
+	sudoPassword := string(instance.Password)
+	if err := waitForSSH(bootCtx, remote); err != nil {
 		return err
 	}
 
-	remote := sshTarget{user: instance.Username, host: instance.IP, privateKey: opts.sshPrivateKey}
-	if err := runBootstrap(ctx, bootCtx, remote, bootstrapScript, string(instance.Password)); err != nil {
+	kernelUpdateScript, err := renderScript(opts.kernelUpdateScript, opts, nodeConfig)
+	if err != nil {
+		return err
+	}
+	if err := runRemoteScript(ctx, remote, opts.kernelUpdateScript, kernelUpdateScript, sudoPassword); err != nil {
+		return err
+	}
+
+	if err := installDriver(ctx, remote, opts, nodeConfig, sudoPassword); err != nil {
+		return err
+	}
+
+	bootstrapScript, err := renderScript(opts.bootstrapScript, opts, nodeConfig)
+	if err != nil {
+		return err
+	}
+	if err := runRemoteScript(ctx, remote, opts.bootstrapScript, bootstrapScript, sudoPassword); err != nil {
 		return err
 	}
 	log.Printf("instance %s bootstrapped; it should appear in `kubectl get nodes` shortly", instance.UUID)
@@ -250,18 +275,65 @@ func waitForSSH(ctx context.Context, target sshTarget) error {
 	}
 }
 
-// runBootstrap waits for ssh, uploads the rendered script over ssh stdin (it
-// contains secrets, so it never touches the command line) and runs it with sudo.
-// waitCtx only bounds the wait for ssh, the script itself runs under ctx.
-func runBootstrap(ctx, waitCtx context.Context, target sshTarget, script, sudoPassword string) error {
-	if err := waitForSSH(waitCtx, target); err != nil {
+// waitForReboot waits until ssh answers from a boot other than previousBootID.
+func waitForReboot(ctx context.Context, target sshTarget, previousBootID string) error {
+	for attempt := 1; ; attempt++ {
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("waiting for %s to reboot: %w", target.host, ctx.Err())
+		case <-time.After(10 * time.Second):
+		}
+
+		output, err := target.command(ctx, "cat /proc/sys/kernel/random/boot_id").Output()
+		if err == nil && strings.TrimSpace(string(output)) != previousBootID {
+			return nil
+		}
+		log.Printf("waiting for %s to come back from reboot (attempt %d)", target.host, attempt)
+	}
+}
+
+func installDriver(ctx context.Context, target sshTarget, opts options, nodeConfig nodeConfigValues, sudoPassword string) error {
+	script, err := renderScript(opts.driverInstallScript, opts, nodeConfig)
+	if err != nil {
 		return err
 	}
+
+	bootID, err := target.command(ctx, "cat /proc/sys/kernel/random/boot_id").Output()
+	if err != nil {
+		return fmt.Errorf("read boot id: %w", err)
+	}
+
+	err = runRemoteScript(ctx, target, opts.driverInstallScript, script, sudoPassword)
+	if err == nil {
+		return nil
+	}
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != driverRebootExitCode {
+		return err
+	}
+
+	log.Printf("kernel and driver installed, waiting for %s to reboot", target.host)
+	rebootCtx, cancelReboot := context.WithTimeout(ctx, opts.bootTimeout)
+	defer cancelReboot()
+	if err := waitForReboot(rebootCtx, target, strings.TrimSpace(string(bootID))); err != nil {
+		return err
+	}
+
+	if err := runRemoteScript(ctx, target, opts.driverInstallScript, script, sudoPassword); err != nil {
+		return fmt.Errorf("driver is not loaded on the target kernel after reboot: %w", err)
+	}
+	return nil
+}
+
+// runRemoteScript uploads the rendered script over ssh stdin
+func runRemoteScript(ctx context.Context, target sshTarget, localScriptPath, script, sudoPassword string) error {
+	scriptName := filepath.Base(localScriptPath)
+	remoteScriptPath := remoteScriptDir + "/" + scriptName
 
 	upload := target.command(ctx, fmt.Sprintf("umask 077 && cat > %s", remoteScriptPath))
 	upload.Stdin = strings.NewReader(script)
 	if output, err := upload.CombinedOutput(); err != nil {
-		return fmt.Errorf("upload bootstrap script: %w: %s", err, strings.TrimSpace(string(output)))
+		return fmt.Errorf("upload %s: %w: %s", scriptName, err, strings.TrimSpace(string(output)))
 	}
 
 	// sudo -S reads the password from stdin when one is required and ignores it otherwise.
@@ -271,7 +343,7 @@ func runBootstrap(ctx, waitCtx context.Context, target sshTarget, script, sudoPa
 	execute.Stdout = os.Stdout
 	execute.Stderr = os.Stderr
 	if err := execute.Run(); err != nil {
-		return fmt.Errorf("run bootstrap script: %w", err)
+		return fmt.Errorf("run %s: %w", scriptName, err)
 	}
 	return nil
 }
@@ -285,6 +357,7 @@ type nodeConfigValues struct {
 	remoteNodeNetworkCidr string
 	productName           string
 	imageName             string
+	nvidiaDriverBranch    string
 	regionName            string
 	activationID          string
 	activationCode        string
@@ -305,6 +378,7 @@ func readNodeConfig(ctx context.Context, stackName string) (nodeConfigValues, er
 		{&nodeConfig.remoteNodeNetworkCidr, []string{"stack", "output", "remoteNodeNetworkCidr"}},
 		{&nodeConfig.productName, []string{"config", "get", "gpuNodeInstanceType"}},
 		{&nodeConfig.imageName, []string{"config", "get", "gpuNodeImage"}},
+		{&nodeConfig.nvidiaDriverBranch, []string{"config", "get", "nvidiaGPUDriverBranch"}},
 	}
 	for _, value := range requiredValues {
 		if *value.destination, err = runCommand(ctx, "pulumi", append(value.pulumiArgs, "--stack", stackName)...); err != nil {
@@ -350,8 +424,8 @@ func runCommand(ctx context.Context, program string, args ...string) (string, er
 	return strings.TrimSpace(stdout.String()), nil
 }
 
-func renderBootstrapScript(opts options, nodeConfig nodeConfigValues) (string, error) {
-	scriptTemplate, err := os.ReadFile(opts.bootstrapScript)
+func renderScript(scriptPath string, opts options, nodeConfig nodeConfigValues) (string, error) {
+	scriptTemplate, err := os.ReadFile(scriptPath)
 	if err != nil {
 		return "", err
 	}
@@ -371,6 +445,7 @@ func renderBootstrapScript(opts options, nodeConfig nodeConfigValues) (string, e
 		"__K8S_VERSION__", nodeConfig.k8sVersion,
 		"__SSM_ACTIVATION_ID__", nodeConfig.activationID,
 		"__SSM_ACTIVATION_CODE__", nodeConfig.activationCode,
+		"__NVIDIA_DRIVER_BRANCH__", nodeConfig.nvidiaDriverBranch,
 	)
 	return replacer.Replace(string(scriptTemplate)), nil
 }
