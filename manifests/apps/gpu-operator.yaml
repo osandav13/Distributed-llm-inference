@@ -17,6 +17,12 @@ spec:
           enabled: true
         dcgmExporter:
           enabled: true
+          serviceMonitor:
+            enabled: true
+            interval: 15s
+            honorLabels: false
+            additionalLabels:
+              release: kube-prometheus-stack
         operator:
           nodeSelector:
             eks.amazonaws.com/nodegroup: inference-control-plane-node-group
@@ -37,3 +43,10 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 5m
