@@ -132,12 +132,6 @@ jobs:
           key_path="$RUNNER_TEMP/gpu-node-ssh-key"
           printf '%s\n' "$GPU_NODE_SSH_PRIVATE_KEY" > "$key_path"
           chmod 600 "$key_path"
-          # temporary key format checks, only prints counts and fixed messages, never key content
-          echo "lines: $(wc -l < "$key_path")"
-          echo "has CR: $(grep -c $'\r' "$key_path" || true)"
-          grep -q '^-----BEGIN OPENSSH PRIVATE KEY-----$' "$key_path" && echo "begin: ok" || echo "begin: missing/malformed"
-          grep -q '^-----END OPENSSH PRIVATE KEY-----$' "$key_path" && echo "end: ok" || echo "end: missing/malformed"
-          grep -q -E '^[[:space:]]+' "$key_path" && echo "leading whitespace: yes" || echo "leading whitespace: no"
           ssh-keygen -y -f "$key_path" > "$key_path.pub"
 
       - name: Provision GPU node
