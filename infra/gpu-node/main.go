@@ -217,7 +217,7 @@ func waitForBoot(ctx context.Context, client *massedComputeClient, instanceUUID 
 		if err != nil {
 			return nil, err
 		}
-		if instance.Status == "terminated" {
+		if strings.EqualFold(instance.Status, "terminated") {
 			return nil, fmt.Errorf("instance %s was terminated while waiting for boot", instanceUUID)
 		}
 		if instance.IP != "" && instance.OSBooted == 1 {
@@ -608,13 +608,19 @@ func (client *massedComputeClient) launchInstance(ctx context.Context, request l
 }
 
 func (client *massedComputeClient) getInstance(ctx context.Context, instanceUUID string) (*instanceDetails, error) {
+	// the single instance endpoint also wraps the instance in a runningInstances list
 	var response struct {
-		RunningInstance instanceDetails `json:"runningInstance"`
+		RunningInstances []instanceDetails `json:"runningInstances"`
 	}
 	if err := client.do(ctx, http.MethodGet, "/instance/"+url.PathEscape(instanceUUID), nil, &response); err != nil {
 		return nil, err
 	}
-	return &response.RunningInstance, nil
+	for _, instance := range response.RunningInstances {
+		if instance.UUID == instanceUUID {
+			return &instance, nil
+		}
+	}
+	return nil, fmt.Errorf("get instance %s: not found in response (%d instances returned)", instanceUUID, len(response.RunningInstances))
 }
 
 // findInstanceByName returns the non-terminated instance with the given name so
@@ -627,7 +633,7 @@ func (client *massedComputeClient) findInstanceByName(ctx context.Context, insta
 		return nil, err
 	}
 	for _, instance := range response.RunningInstances {
-		if instance.Name == instanceName && instance.Status != "terminated" {
+		if instance.Name == instanceName && !strings.EqualFold(instance.Status, "terminated") {
 			return &instance, nil
 		}
 	}
