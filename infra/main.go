@@ -503,6 +503,11 @@ func main() {
 			trap 'rm -f "$kubeconfig"' EXIT
 			aws eks update-kubeconfig --name %s --region %s --kubeconfig "$kubeconfig"
 			export KUBECONFIG="$kubeconfig"
+			# login into public ecr to increase the pull data limit
+			if ! aws ecr-public get-login-password --region us-east-1 \
+				| helm registry login public.ecr.aws --username AWS --password-stdin; then
+				echo "warning: public ecr login failed, pulling the cilium chart anonymously" >&2
+			fi
 			helm upgrade --install cilium oci://public.ecr.aws/eks/cilium/cilium \
 			--version %s \
 			--namespace kube-system \
