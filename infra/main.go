@@ -697,6 +697,20 @@ func main() {
 			return err
 		}
 
+		// allowing 443 access via tialscale ip range to reach api server (nvidia node-feature-discovery worker pod)
+		_, err = ec2.NewSecurityGroupRule(ctx, "control-plane-ingress-tcp-443-tailnet", &ec2.SecurityGroupRuleArgs{
+			Type:            pulumi.String("ingress"),
+			FromPort:        pulumi.Int(443),
+			ToPort:          pulumi.Int(443),
+			Protocol:        pulumi.String("tcp"),
+			CidrBlocks:      pulumi.StringArray{pulumi.String(tailscaleReservedIPRange)},
+			SecurityGroupId: eksCluster.VpcConfig.ClusterSecurityGroupId().Elem(),
+			Description:     pulumi.String("Allow kubernetes api access from hybrid node pods masqueraded to tailscale ip"),
+		})
+		if err != nil {
+			return err
+		}
+
 		// EKS Access Entries for IAM users
 
 		readOnlyAccessEntry, err := eks.NewAccessEntry(ctx, "readonly-access-entry", &eks.AccessEntryArgs{
