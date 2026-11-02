@@ -13,6 +13,7 @@ import (
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/iam"
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/ssm"
 	"github.com/pulumi/pulumi-command/sdk/go/command/local"
+	"github.com/pulumi/pulumi-random/sdk/v4/go/random"
 	"github.com/pulumi/pulumi-tailscale/sdk/go/tailscale"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi/config"
@@ -444,6 +445,23 @@ func main() {
 			Name:  pulumi.String("/llm-inference/tailscale-authkey"),
 			Type:  ssm.ParameterTypeSecureString,
 			Value: tailNetAuthKey.Key,
+		})
+		if err != nil {
+			return err
+		}
+
+		vllmAPIKey, err := random.NewRandomPassword(ctx, "vllm-api-key", &random.RandomPasswordArgs{
+			Length:  pulumi.Int(48),
+			Special: pulumi.Bool(false),
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = ssm.NewParameter(ctx, "vllm-api-key", &ssm.ParameterArgs{
+			Name:  pulumi.String("/llm-inference/vllm-api-key"),
+			Type:  ssm.ParameterTypeSecureString,
+			Value: vllmAPIKey.Result,
 		})
 		if err != nil {
 			return err
