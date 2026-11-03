@@ -467,6 +467,46 @@ func main() {
 			return err
 		}
 
+		huggingfaceToken, err := requireEnv("HF_TOKEN")
+		if err != nil {
+			return err
+		}
+		dockerhubUsername, err := requireEnv("DOCKERHUB_USERNAME")
+		if err != nil {
+			return err
+		}
+		dockerhubToken, err := requireEnv("DOCKERHUB_TOKEN")
+		if err != nil {
+			return err
+		}
+
+		_, err = ssm.NewParameter(ctx, "huggingface-token", &ssm.ParameterArgs{
+			Name:  pulumi.String("/llm-inference/huggingface-token"),
+			Type:  ssm.ParameterTypeSecureString,
+			Value: pulumi.ToSecret(pulumi.String(huggingfaceToken)).(pulumi.StringOutput),
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = ssm.NewParameter(ctx, "dockerhub-username", &ssm.ParameterArgs{
+			Name:  pulumi.String("/llm-inference/dockerhub-username"),
+			Type:  ssm.ParameterTypeString,
+			Value: pulumi.String(dockerhubUsername),
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = ssm.NewParameter(ctx, "dockerhub-token", &ssm.ParameterArgs{
+			Name:  pulumi.String("/llm-inference/dockerhub-token"),
+			Type:  ssm.ParameterTypeSecureString,
+			Value: pulumi.ToSecret(pulumi.String(dockerhubToken)).(pulumi.StringOutput),
+		})
+		if err != nil {
+			return err
+		}
+
 		//eks addons - core dns
 		_, err = eks.NewAddon(ctx, "eks-addon-coredns", &eks.AddonArgs{
 			AddonName:   pulumi.String("coredns"),
@@ -973,4 +1013,12 @@ func main() {
 		//ctx.Export("nodeSgId", nodeSG.ID())
 		return nil
 	})
+}
+
+func requireEnv(name string) (string, error) {
+	value := os.Getenv(name)
+	if value == "" {
+		return "", fmt.Errorf("environment variable %s must be set", name)
+	}
+	return value, nil
 }
