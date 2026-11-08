@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-qwen
+  namespace: inference
+  labels:
+    app: vllm-qwen
+spec:
+  type: ClusterIP
+  selector:
+    app: vllm-qwen
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
