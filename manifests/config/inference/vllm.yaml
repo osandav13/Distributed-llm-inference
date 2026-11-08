@@ -1,0 +1,122 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-qwen
+  namespace: inference
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vllm-qwen
+  template:
+    metadata:
+      labels:
+        app: vllm-qwen
+    spec:
+      imagePullSecrets:
+        - name: dockerhub-secret
+      nodeSelector:
+        eks.amazonaws.com/compute-type: hybrid
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      initContainers:
+        - name: fetch-model
+          image: vllm/vllm-openai:v0.33.0
+          command:
+            - python3
+            - -c
+          args:
+            - |
+              import os
+              from huggingface_hub import snapshot_download
+              p = snapshot_download(repo_id=os.environ["MODEL_ID"],
+                                    revision=os.environ["MODEL_REVISION"])
+              print("model ready at", p)
+          env:
+            - name: MODEL_ID
+              value: Qwen/Qwen3.8-27B-FP8
+            - name: MODEL_REVISION
+              value: "017b9c7af6b5689d5dd426a76e0bc077eb5ca20a"
+            - name: HF_HOME
+              value: /models
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: vllm-secrets
+                  key: huggingface-token
+            - name: HF_XET_HIGH_PERFORMANCE
+              value: "1"
+          # init containers run before vllm to download model and
+          # free to burst onto idle cores. memory limit keeps a runaway download from starving the node.
+          # intension is to make sure use entire download bandwidth. using HF_XET_HIGH_PERFORMANCE flag to run parallel downloads
+          resources:
+            requests:
+              cpu: "4"
+              memory: 16Gi
+            limits:
+              memory: 32Gi
+          volumeMounts:
+            - name: model-cache
+              mountPath: /models
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.33.0
+          args:
+            - --model=Qwen/Qwen3.8-27B-FP8
+            - --revision=017b9c7af6b5689d5dd426a76e0bc077eb5ca20a
+            - --served-model-name=qwen3.8-27b
+            - --max-model-len=32768
+            - --kv-cache-dtype=fp8
+            - --gpu-memory-utilization=0.90
+            - --language-model-only
+            - --reasoning-parser=qwen3
+            - --enable-auto-tool-choice
+            - --tool-call-parser=qwen3_coder
+          env:
+            - name: HF_HOME
+              value: /models
+            - name: HF_HUB_OFFLINE
+              value: "1"
+            - name: VLLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: vllm-secrets
+                  key: vllm-api-key
+          ports:
+            - name: http
+              containerPort: 8000
+          resources:
+            limits:
+              nvidia.com/gpu: 1
+              memory: 40Gi
+            requests:
+              cpu: "4"
+              memory: 32Gi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          volumeMounts:
+            - name: model-cache
+              mountPath: /models
+            - name: shm
+              mountPath: /dev/shm
+      volumes:
+        - name: model-cache
+          persistentVolumeClaim:
+            claimName: model-cache
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Gi
