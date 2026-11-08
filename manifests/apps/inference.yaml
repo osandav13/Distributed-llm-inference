@@ -19,3 +19,10 @@ spec:
     syncOptions:
       - ServerSideApply=true
       - CreateNamespace=true
+      - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 2m
