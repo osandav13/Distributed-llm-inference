@@ -1,0 +1,34 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://charts.jetstack.io
+    chart: cert-manager
+    targetRevision: v1.20.5
+    helm:
+      valuesObject:
+        crds:
+          enabled: true
+          keep: true
+        webhook:
+          hostNetwork: true              # using hostNetwork for the pod due to using cilium cluster pool ips.
+          securePort: 10260              # avoids clashing with kubelet's 10250 on the node
+        prometheus:
+          servicemonitor:
+            enabled: true
+            labels:
+              release: kube-prometheus-stack
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated: 
+      prune: true
+      selfHeal: true 
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
