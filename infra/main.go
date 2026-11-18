@@ -561,6 +561,9 @@ func main() {
 			trap 'rm -f "$kubeconfig"' EXIT
 			aws eks update-kubeconfig --name %s --region %s --kubeconfig "$kubeconfig"
 			export KUBECONFIG="$kubeconfig"
+			# argo cd cilium reads the api server host from this configmap,
+			kubectl create configmap cilium-k8s-service-host --namespace kube-system \
+			--from-literal=host=%s --dry-run=client -o yaml | kubectl apply -f -
 			# login into public ecr to increase the pull data limit
 			if ! aws ecr-public get-login-password --region us-east-1 \
 				| helm registry login public.ecr.aws --username AWS --password-stdin; then
@@ -580,8 +583,9 @@ func main() {
 			--set hubble.relay.image.repository=quay.io/cilium/hubble-relay \
 			--set hubble.relay.image.tag=v1.20.0 \
 			--set kubeProxyReplacement=true \
-			--set k8sServiceHost=%s \
-			--set k8sServicePort=443`, eksCluster.Name, awsRegion, ciliumVersion, remotePodNetworkCidr, ciliumAPIHost),
+			--set k8sServiceHostRef.name=cilium-k8s-service-host \
+			--set k8sServiceHostRef.key=host \
+			--set k8sServicePort=443`, eksCluster.Name, awsRegion, ciliumAPIHost, ciliumVersion, remotePodNetworkCidr),
 			Interpreter: pulumi.StringArray{
 				pulumi.String("/bin/bash"),
 				pulumi.String("-c"),
