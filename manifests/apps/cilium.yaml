@@ -1,0 +1,109 @@
+# takes over the cilium release pulumi installs at bootstrap (deploy-cilium in
+# infra/main.go). argo adds gateway api on top (crds + host network listeners on 443), so the
+# first sync after bootstrap restarts the cilium agent, operator and envoy once.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cilium
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: public.ecr.aws/eks/cilium
+      chart: cilium
+      targetRevision: 1.20.0-1
+      helm:
+        releaseName: cilium
+        values: |
+          ipam:
+            mode: cluster-pool
+            operator:
+              clusterPoolIPv4MaskSize: 26
+              clusterPoolIPv4PodCIDRList:
+                - 10.2.0.0/23
+          enableIPv4Masquerade: true
+          loadBalancer:
+            serviceTopology: true
+          operator:
+            unmanagedPodWatcher:
+              restart: false
+            # the operator only reads gateway api settings (and checks for the
+            # crds) at startup, so restart it whenever cilium-config changes
+            rollOutPods: true
+          # same for the agents
+          rollOutCiliumPods: true
+          hubble:
+            relay:
+              enabled: true
+              image:
+                repository: quay.io/cilium/hubble-relay
+                tag: v1.20.0
+            ui:
+              enabled: true
+          kubeProxyReplacement: true
+          # using the cilium-k8s-service-host configmap created during the cilium bootstrap process
+          # to get the k8s host for argocd cilium handover.
+          k8sServiceHostRef:
+            name: cilium-k8s-service-host
+            key: host
+          k8sServicePort: 443
+          gatewayAPI:
+            enabled: true
+            # always create the "cilium" gatewayclass. the default ("auto") skips it
+            # when the gateway api crds aren't in the cluster yet at render time.
+            gatewayClass:
+              create: "true"
+            hostNetwork:
+              enabled: true
+              nodes:
+                matchLabels:
+                  eks.amazonaws.com/nodegroup: inference-control-plane-node-group
+          envoy:
+            securityContext:
+              capabilities: 
+                keepCapNetBindService: true
+                envoy:
+                  - NET_ADMIN
+                  - SYS_ADMIN
+                  - NET_BIND_SERVICE
+    - repoURL: https://github.com/kubernetes-sigs/gateway-api.git
+      targetRevision: v1.6.3
+      path: config/crd/standard
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  # with hubble.tls.auto.method=helm these certs are generated at random on every
+  # render. keep the ones created at bootstrap instead of rotating them on every sync.
+  ignoreDifferences:
+    - group: ""
+      kind: Secret
+      name: cilium-ca
+      namespace: kube-system
+      jsonPointers:
+        - /data
+    - group: ""
+      kind: Secret
+      name: hubble-server-certs
+      namespace: kube-system
+      jsonPointers:
+        - /data
+    - group: ""
+      kind: Secret
+      name: hubble-relay-client-certs
+      namespace: kube-system
+      jsonPointers:
+        - /data
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true
+      - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 5m
