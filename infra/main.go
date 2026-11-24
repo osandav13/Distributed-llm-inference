@@ -480,6 +480,11 @@ func main() {
 			return err
 		}
 
+		cloudflareAPIToken, err := requireEnv("CLOUDFLARE_API_TOKEN")
+		if err != nil {
+			return err
+		}
+
 		_, err = ssm.NewParameter(ctx, "huggingface-token", &ssm.ParameterArgs{
 			Name:  pulumi.String("/llm-inference/huggingface-token"),
 			Type:  ssm.ParameterTypeSecureString,
@@ -502,6 +507,15 @@ func main() {
 			Name:  pulumi.String("/llm-inference/dockerhub-token"),
 			Type:  ssm.ParameterTypeSecureString,
 			Value: pulumi.ToSecret(pulumi.String(dockerhubToken)).(pulumi.StringOutput),
+		})
+		if err != nil {
+			return err
+		}
+
+		_, err = ssm.NewParameter(ctx, "cloudflare-api-token", &ssm.ParameterArgs{
+			Name:  pulumi.String("/llm-inference/cloudflare-api-token"),
+			Type:  ssm.ParameterTypeSecureString,
+			Value: pulumi.ToSecret(pulumi.String(cloudflareAPIToken)).(pulumi.StringOutput),
 		})
 		if err != nil {
 			return err
