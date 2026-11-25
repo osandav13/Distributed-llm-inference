@@ -1,0 +1,3 @@
+config:
+  dns:cloudflareZone: osanda.me
+  dns:hostname: "*.lab.osanda.me"

@@ -1,0 +1,3 @@
+name: dns
+description: cloudflare dns record pointing the gateway hostname at the hybrid gpu node
+runtime: go
