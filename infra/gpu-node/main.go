@@ -156,7 +156,23 @@ func provision(ctx context.Context, client *massedComputeClient, opts options) e
 		return err
 	}
 	log.Printf("instance %s bootstrapped; it should appear in `kubectl get nodes` shortly", instance.UUID)
-	return nil
+	return writeGitHubOutput("gpu_node_ip", instance.IP)
+}
+
+func writeGitHubOutput(name, value string) error {
+	outputPath := os.Getenv("GITHUB_OUTPUT")
+	if outputPath == "" {
+		return nil
+	}
+	outputFile, err := os.OpenFile(outputPath, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		return fmt.Errorf("open GITHUB_OUTPUT: %w", err)
+	}
+	if _, err := fmt.Fprintf(outputFile, "%s=%s\n", name, value); err != nil {
+		outputFile.Close()
+		return fmt.Errorf("write GITHUB_OUTPUT: %w", err)
+	}
+	return outputFile.Close()
 }
 
 func launch(ctx context.Context, client *massedComputeClient, opts options, nodeConfig nodeConfigValues) (string, error) {

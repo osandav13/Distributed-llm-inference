@@ -80,6 +80,7 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
   platform-bootstrap:
     needs: create
@@ -118,7 +119,9 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: infra/go.mod
-          cache-dependency-path: infra/go.sum
+          cache-dependency-path: |
+            infra/go.sum
+            infra/dns/go.sum
 
       - name: Pulumi Login
         run: pulumi login ${{ vars.S3_URI }}
@@ -138,11 +141,27 @@ jobs:
           ssh-keygen -y -f "$key_path" > "$key_path.pub"
 
       - name: Provision GPU node
+        id: provision
         working-directory: ./infra
         run: go run ./gpu-node -stack ${{ github.event.inputs.stack }} -ssh-private-key "$RUNNER_TEMP/gpu-node-ssh-key"
         env:
           PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
           MASSED_COMPUTE_API_KEY: ${{ secrets.MASSED_COMPUTE_API_TOKEN }}
+
+      - name: Setup DNS
+        working-directory: ./infra/dns
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GPU_NODE_IP: ${{ steps.provision.outputs.gpu_node_ip }}
+        run: |
+          if [ -z "$GPU_NODE_IP" ]; then
+            echo "the Provision GPU node step did not report the node ip."
+            exit 1
+          fi
+          pulumi stack select ${{ github.event.inputs.stack }} || pulumi stack init ${{ github.event.inputs.stack }}
+          pulumi config set gpuNodePublicIP "$GPU_NODE_IP" --stack ${{ github.event.inputs.stack }}
+          pulumi up --yes --stack ${{ github.event.inputs.stack }}
 
   destroy:
     if: ${{ github.event.inputs.action == 'destroy' }}
@@ -172,6 +191,18 @@ jobs:
         with:
           go-version-file: infra/go.mod
           cache-dependency-path: infra/go.sum
+
+      - name: Remove DNS record
+        working-directory: ./infra/dns
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if pulumi stack select ${{ github.event.inputs.stack }}; then
+            pulumi destroy --yes --stack ${{ github.event.inputs.stack }}
+          else
+            echo "no dns stack ${{ github.event.inputs.stack }}, nothing to remove"
+          fi
 
       - name: Terminate GPU node
         working-directory: ./infra
