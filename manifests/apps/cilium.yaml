@@ -57,7 +57,7 @@ spec:
               enabled: true
               nodes:
                 matchLabels:
-                  eks.amazonaws.com/nodegroup: inference-control-plane-node-group
+                  llm-inference: gpu-node
           envoy:
             securityContext:
               capabilities: 

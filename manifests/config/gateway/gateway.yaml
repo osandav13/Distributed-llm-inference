@@ -4,7 +4,7 @@ metadata:
   name: main
   namespace: gateway
 spec:
-  gatewayClassName: cilium-nodeport
+  gatewayClassName: cilium
   listeners:
     - name: https
       protocol: HTTPS
