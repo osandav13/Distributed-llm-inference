@@ -1,6 +1,6 @@
 # Distributed LLM Inference
 
-A self-hosted, OpenAI-compatible LLM endpoint running on a **hybrid Kubernetes cluster**. The control plane is a small, always-on **AWS EKS** cluster. The GPU is **rented by the hour** from a GPU cloud and joins that cluster over a private WireGuard network.
+A self-hosted, OpenAI-compatible LLM endpoint running on a **hybrid Kubernetes cluster**. The control plane is a small, always-on **AWS EKS** cluster. The GPU is **rented by the hour** from a GPU cloud and joins that cluster over a private Tailscale network.
 
 One GitHub Actions run brings up the whole stack: network, cluster, GPU node, platform and model. Another run tears it all down.
 
@@ -41,8 +41,7 @@ The GPU is the expensive part, so the design keeps two planes apart:
 infra/               Pulumi programs (AWS, DNS), GPU node CLI, node bootstrap scripts
 manifests/           Argo CD applications and the Kubernetes manifests they deploy
 dashboards/          Grafana dashboards as code
-docs/                Technical details
-diagrams/            Original design sketch
+docs/                Technical details and the original design sketch
 ```
 
 ## Roadmap
